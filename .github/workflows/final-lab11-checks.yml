@@ -2,7 +2,7 @@ name: Final from Lab 11 - fullstack checks
 
 on:
   push:
-    branches: [feature/final-from-lab11, feature/final-v2-redesign]
+    branches: [feature/final-from-lab11, feature/final-v2-redesign, feature/final-defense-ready]
   workflow_dispatch:
 
 jobs:
@@ -29,6 +29,21 @@ jobs:
         run: flutter test
       - name: Build web
         run: flutter build web --release
+      - name: Set up Java for Android
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build Android APK
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'http://10.0.2.2:8000' }}
+        run: flutter build apk --debug --dart-define=API_BASE_URL="$API_BASE_URL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SneakerHub-Android-APK
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Pack full Android-Web project
         run: zip -q -r SneakerHub-Final-Redesign.zip . -x '.git/*' 'build/*' '.dart_tool/*' '.venv/*' '*.sqlite3' '.idea/*'
       - uses: actions/upload-artifact@v4
