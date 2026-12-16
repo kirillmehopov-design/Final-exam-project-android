@@ -93,6 +93,7 @@ class ShopCubit extends Cubit<ShopState> {
 
   ShopCubit(this.api, this.localStore, {this.secureSession})
       : super(ShopState(
+          products: localStore.catalog,
           cart: localStore.cart,
           favorites: localStore.favorites,
           storeId: localStore.cartStoreId,
@@ -108,40 +109,46 @@ class ShopCubit extends Cubit<ShopState> {
   }
 
   Future<void> initialize() async {
+    if (isClosed || state.catalogLoading) return;
     emit(state.copyWith(catalogLoading: true, clearCatalogError: true));
     try {
       final products = _parseProducts(await api.get('/products'));
-      emit(state.copyWith(
-        products: products,
-        catalogLoading: false,
-        clearCatalogError: true,
-      ));
-      // Restore the account after kill/restart when a secure token is valid.
-      // Invalid/expired tokens are cleared without blocking the public catalog.
+      if (isClosed) return;
+      emit(state.copyWith(products: products));
+      await localStore.saveCatalog(products);
       if (api.token != null) {
         try {
           await _refreshAll();
-        } catch (_) {
+        } on ApiException catch (error) {
+          // Only an invalid session should remove the saved token.
+          if (error.statusCode != 401) rethrow;
           api.token = null;
           await secureSession?.clearToken();
-          emit(state.copyWith(clearUser: true));
+          if (!isClosed) emit(state.copyWith(clearUser: true));
         }
       }
-    } catch (e) {
-      emit(state.copyWith(
-        catalogLoading: false,
-        catalogError: e.toString(),
-        error: true,
-      ));
+      if (!isClosed) {
+        emit(state.copyWith(catalogLoading: false, clearCatalogError: true));
+      }
+    } catch (error) {
+      if (!isClosed) {
+        emit(state.copyWith(
+          catalogLoading: false,
+          catalogError: error.toString(),
+          error: true,
+        ));
+      }
     }
   }
 
   Future<void> retryCatalog() => initialize();
 
   Future<void> run(Future<void> Function() action, {String? success}) async {
+    if (isClosed || state.busy) return;
     emit(state.copyWith(busy: true, clearNotice: true));
     try {
       await action();
+      if (isClosed) return;
       emit(state.copyWith(
         busy: false,
         notice: success,
@@ -150,6 +157,7 @@ class ShopCubit extends Cubit<ShopState> {
         clearCatalogError: true,
       ));
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(
         busy: false,
         notice: e.toString(),
@@ -186,6 +194,9 @@ class ShopCubit extends Cubit<ShopState> {
 
   Future<void> _refreshAll() async {
     final products = _parseProducts(await api.get('/products'));
+    if (isClosed) return;
+    await localStore.saveCatalog(products);
+    if (isClosed) return;
     if (api.token == null) {
       emit(state.copyWith(products: products));
       return;
@@ -206,6 +217,7 @@ class ShopCubit extends Cubit<ShopState> {
     if (role == 'customer') {
       await localStore.saveFavorites(favorites);
     }
+    if (isClosed) return;
     emit(state.copyWith(user: user, products: products, orders: orders,
         notifications: notifications, favorites: favorites, couriers: couriers, stats: stats,
         clearCatalogError: true));
