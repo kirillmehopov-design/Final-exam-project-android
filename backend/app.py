@@ -21,7 +21,10 @@ from pydantic import BaseModel, Field
 
 DB_PATH = Path(os.environ.get('SNEAKERHUB_DB', str(Path(__file__).with_name('sneakerhub.sqlite3'))))
 OTP_SECRET = os.environ.get('SNEAKERHUB_OTP_SECRET') or secrets.token_hex(32)
-DEMO_PASS = 'DemoPass123!'
+DEMO_PASS = os.environ.get('SNEAKERHUB_DEMO_PASSWORD', 'DemoPass123!')
+# Public cloud instances must not seed privileged accounts with a known password.
+if os.environ.get('RENDER') == 'true' and DEMO_PASS == 'DemoPass123!':
+    raise RuntimeError('Set SNEAKERHUB_DEMO_PASSWORD in Render before deployment.')
 
 PRODUCTS = [
     (1, 'Air Jordan 1 High', 'Jordan', 'Lifestyle', 8999000, 0,
