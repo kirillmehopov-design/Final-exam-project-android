@@ -10,6 +10,8 @@ class LocalStore {
   static const _cartStoreKey = 'sneakerhub.cart.store.v1';
   static const _favoritesKey = 'sneakerhub.favorites.v1';
 
+  static const _catalogKey = 'sneakerhub.catalog.v1';
+
   final SharedPreferences prefs;
   LocalStore(this.prefs);
 
@@ -42,6 +44,20 @@ class LocalStore {
     } catch (_) {
       return [];
     }
+  }
+
+  List<Map<String, dynamic>> get catalog {
+    try {
+      final data = jsonDecode(prefs.getString(_catalogKey) ?? '[]');
+      if (data is! List) return [];
+      return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveCatalog(List<Map<String, dynamic>> products) async {
+    await prefs.setString(_catalogKey, jsonEncode(products));
   }
 
   Set<int> get favorites {
