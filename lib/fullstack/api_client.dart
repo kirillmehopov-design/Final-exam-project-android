@@ -3,7 +3,8 @@ import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
   final String message;
-  const ApiException(this.message);
+  final int? statusCode;
+  const ApiException(this.message, {this.statusCode});
   @override
   String toString() => message;
 }
@@ -34,18 +35,18 @@ class ApiClient {
       switch (method) {
         case 'POST':
           response = await httpClient.post(uri, headers: headers,
-              body: jsonEncode(data ?? <String, dynamic>{})).timeout(const Duration(seconds: 12));
+              body: jsonEncode(data ?? <String, dynamic>{})).timeout(const Duration(seconds: 35));
           break;
         case 'PATCH':
           response = await httpClient.patch(uri, headers: headers,
-              body: jsonEncode(data)).timeout(const Duration(seconds: 12));
+              body: jsonEncode(data)).timeout(const Duration(seconds: 35));
           break;
         default:
           response = await httpClient.get(uri, headers: headers)
-              .timeout(const Duration(seconds: 12));
+              .timeout(const Duration(seconds: 35));
       }
     } catch (e) {
-      throw ApiException('Cannot connect to API ($baseUrl). Start the backend. $e');
+      throw const ApiException('Cannot connect to the server. Check your connection and try again.');
     }
     dynamic body;
     try {
@@ -55,7 +56,8 @@ class ApiClient {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final detail = body is Map ? body['detail'] : null;
-      throw ApiException(detail is String ? detail : 'Server error: ${response.statusCode}');
+      throw ApiException(detail is String ? detail : 'Server error: ${response.statusCode}',
+          statusCode: response.statusCode);
     }
     return body;
   }
