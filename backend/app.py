@@ -21,10 +21,12 @@ from pydantic import BaseModel, Field
 
 DB_PATH = Path(os.environ.get('SNEAKERHUB_DB', str(Path(__file__).with_name('sneakerhub.sqlite3'))))
 OTP_SECRET = os.environ.get('SNEAKERHUB_OTP_SECRET') or secrets.token_hex(32)
-DEMO_PASS = os.environ.get('SNEAKERHUB_DEMO_PASSWORD', 'DemoPass123!')
-# Public cloud instances must not seed privileged accounts with a known password.
-if os.environ.get('RENDER') == 'true' and DEMO_PASS == 'DemoPass123!':
-    raise RuntimeError('Set SNEAKERHUB_DEMO_PASSWORD in Render before deployment.')
+DEMO_PASS = os.environ.get('SNEAKERHUB_DEMO_PASSWORD')
+# Local demo accounts use a known password. Cloud accounts require a private password.
+if os.environ.get('RENDER') != 'true':
+    DEMO_PASS = DEMO_PASS or 'DemoPass123!'
+elif DEMO_PASS == 'DemoPass123!':
+    raise RuntimeError('Choose a private demo password for Render.')
 
 PRODUCTS = [
     (1, 'Air Jordan 1 High', 'Jordan', 'Lifestyle', 8999000, 0,
@@ -319,13 +321,14 @@ def init_db() -> None:
             conn.execute('UPDATE stores SET name=?,description=?,photos_json=? WHERE id=?',
                          (store[1], STORE_DESCRIPTIONS[store[0]],
                           json.dumps(images), store[0]))
-        for email, role in [
-            ('customer@demo.test', 'customer'),
-            ('courier@demo.test', 'courier'),
-            ('admin@demo.test', 'admin'),
-        ]:
-            conn.execute('INSERT OR IGNORE INTO users (email,password_hash,role) VALUES (?,?,?)',
-                         (email, password_hash(DEMO_PASS), role))
+        if DEMO_PASS:
+            for email, role in [
+                ('customer@demo.test', 'customer'),
+                ('courier@demo.test', 'courier'),
+                ('admin@demo.test', 'admin'),
+            ]:
+                conn.execute('INSERT OR IGNORE INTO users (email,password_hash,role) VALUES (?,?,?)',
+                             (email, password_hash(DEMO_PASS), role))
         for product in PRODUCTS:
             conn.execute('INSERT OR IGNORE INTO products '
                          '(id,name,brand,category,price_cents,discount,description,image_url) '
