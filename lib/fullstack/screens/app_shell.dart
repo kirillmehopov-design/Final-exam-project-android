@@ -60,7 +60,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final email = TextEditingController(text: 'customer@demo.test');
-  final password = TextEditingController(text: 'DemoPass123!');
+  final password = TextEditingController();
   bool register = false;
   bool showPassword = false;
 
@@ -94,6 +94,15 @@ class _LoginPageState extends State<LoginPage> {
             const SizedBox(height: 10),
             Text('Discover your next pair, explore Almaty showrooms and track orders.',
               style: Theme.of(context).textTheme.bodyMedium),
+            if (state.catalogLoading) const LinearProgressIndicator(),
+            if (state.catalogError != null) ...[
+              const SizedBox(height: 12),
+              Text(state.catalogError!, textAlign: TextAlign.center),
+              TextButton(
+                onPressed: state.catalogLoading ? null : () => context.read<ShopCubit>().retryCatalog(),
+                child: const Text('Retry connection'),
+              ),
+            ],
             const SizedBox(height: 32),
             const Text('Email address', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
@@ -151,7 +160,7 @@ class _LoginPageState extends State<LoginPage> {
                     onPressed: () => setState(() {
                       register = false;
                       email.text = '$role@demo.test';
-                      password.text = 'DemoPass123!';
+                      password.clear();
                     }),
                   ),
               ]),
