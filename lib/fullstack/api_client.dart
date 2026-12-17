@@ -12,7 +12,7 @@ class ApiException implements Exception {
 class ApiClient {
   static const defaultUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:8000',
+    defaultValue: 'https://sneakerhub-final-api.onrender.com',
   );
 
   final String baseUrl;
