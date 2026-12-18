@@ -129,7 +129,10 @@ jobs:
               time.sleep(4)
               shot('product' if server.poll() is None else 'offline-product')
               locate('Air Jordan 1 High')
-          link()
+          try:
+              link()
+          finally:
+              print(shell('logcat','-d','-s','flutter')[-1400:])
           print('Product deep link passed')
           assert 'GET /photo ' in open('api.log').read()
           print("Photo loaded from fixture")

@@ -24,7 +24,9 @@ class SneakerHubFullstackApp extends StatelessWidget {
         final isCustom = uri.scheme == 'narxoz' && uri.host == 'store';
         final isWebPath = uri.pathSegments.length >= 3 &&
             uri.pathSegments.first == 'store';
-        if (!isCustom && !isWebPath) return null;
+        final isProductPath = uri.scheme.isEmpty &&
+            uri.pathSegments.length == 2 && uri.pathSegments.first == 'product';
+        if (!isCustom && !isWebPath && !isProductPath) return null;
         final pieces = uri.pathSegments;
         if (pieces.length < 2 || pieces[pieces.length - 2] != 'product') {
           return null;
