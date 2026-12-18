@@ -20,6 +20,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
             <!-- Bonus: narxoz://store/product/1 opens a sneaker detail. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
