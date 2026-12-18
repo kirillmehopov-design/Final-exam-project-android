@@ -1,4 +1,4 @@
-"""SneakerHub educational FastAPI/SQLite backend.
+"""SneakerHub educational FastAPI backend.
 
 Demo only. No payment processing, external push provider or GPS integration.
 """
@@ -13,6 +13,9 @@ import json
 from pathlib import Path
 import secrets
 import sqlite3
+import psycopg
+from psycopg.rows import dict_row
+from contextlib import nullcontext
 from typing import Iterator, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
@@ -154,11 +157,34 @@ def timestamp() -> str:
     return utcnow().isoformat()
 
 
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+
+
+class Postgres(psycopg.Connection):
+    """Use the same parameterized queries with both database drivers."""
+
+    def execute(self, query, params=None, **options):
+        if query == 'BEGIN IMMEDIATE':
+            # Serialize inventory changes across API workers for this small store.
+            query = 'SELECT pg_advisory_xact_lock(725013)'
+        return super().execute(query.replace('?', '%s'), params, **options)
+
+    def executescript(self, script):
+        for statement in script.split(';'):
+            if statement.strip():
+                self.execute(statement.replace('INTEGER PRIMARY KEY AUTOINCREMENT',
+                                               'SERIAL PRIMARY KEY'))
+
+
 @contextmanager
-def db() -> Iterator[sqlite3.Connection]:
-    connection = sqlite3.connect(DB_PATH, timeout=15)
-    connection.row_factory = sqlite3.Row
-    connection.execute('PRAGMA foreign_keys = ON')
+def db() -> Iterator[sqlite3.Connection | Postgres]:
+    if DATABASE_URL:
+        connection = Postgres.connect(DATABASE_URL, row_factory=dict_row,
+                                      connect_timeout=10, prepare_threshold=None)
+    else:
+        connection = sqlite3.connect(DB_PATH, timeout=15)
+        connection.row_factory = sqlite3.Row
+        connection.execute('PRAGMA foreign_keys = ON')
     try:
         yield connection
         connection.commit()
@@ -185,9 +211,32 @@ def verify_password(password: str, saved: str) -> bool:
 
 
 def init_db() -> None:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if not DATABASE_URL:
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with db() as conn:
+        if DATABASE_URL and not conn.execute(
+            "SELECT has_schema_privilege(current_schema(), 'CREATE') AS can_create"
+        ).fetchone()['can_create']:
+            # The cloud runtime uses an existing schema with limited permissions.
+            conn.execute('SELECT id FROM products LIMIT 1')
+            conn.execute('SELECT id FROM users LIMIT 1')
+            return
         conn.executescript('''
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer',
+            points INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS tokens (
+            token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS products (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL, brand TEXT NOT NULL,
+            category TEXT NOT NULL, price_cents INTEGER NOT NULL,
+            discount INTEGER NOT NULL DEFAULT 0, description TEXT NOT NULL,
+            image_url TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS stores (
             id INTEGER PRIMARY KEY,
             name TEXT NOT NULL, district TEXT NOT NULL,
@@ -225,21 +274,6 @@ def init_db() -> None:
             active INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL,
             PRIMARY KEY(user_id,store_id,product_id,size)
-        );
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer',
-            points INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS tokens (
-            token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
-            created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS products (
-            id INTEGER PRIMARY KEY, name TEXT NOT NULL, brand TEXT NOT NULL,
-            category TEXT NOT NULL, price_cents INTEGER NOT NULL,
-            discount INTEGER NOT NULL DEFAULT 0, description TEXT NOT NULL,
-            image_url TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS stock (
             product_id INTEGER NOT NULL REFERENCES products(id),
@@ -294,62 +328,64 @@ def init_db() -> None:
             UNIQUE(user_id, product_id)
         );
         ''')
-        order_fields = {c['name'] for c in conn.execute('PRAGMA table_info(orders)')}
-        if 'store_id' not in order_fields:
-            conn.execute('ALTER TABLE orders ADD COLUMN store_id INTEGER REFERENCES stores(id)')
-        if 'fulfillment' not in order_fields:
-            conn.execute("ALTER TABLE orders ADD COLUMN fulfillment TEXT NOT NULL DEFAULT 'delivery'")
-        if 'delivery_district' not in order_fields:
-            conn.execute('ALTER TABLE orders ADD COLUMN delivery_district TEXT')
-        if 'delivery_fee_cents' not in order_fields:
-            conn.execute('ALTER TABLE orders ADD COLUMN delivery_fee_cents INTEGER NOT NULL DEFAULT 0')
-        if 'eta_min_days' not in order_fields:
-            conn.execute('ALTER TABLE orders ADD COLUMN eta_min_days INTEGER NOT NULL DEFAULT 0')
-        if 'eta_max_days' not in order_fields:
-            conn.execute('ALTER TABLE orders ADD COLUMN eta_max_days INTEGER NOT NULL DEFAULT 0')
-        store_fields = {c['name'] for c in conn.execute('PRAGMA table_info(stores)')}
-        if 'description' not in store_fields:
-            conn.execute("ALTER TABLE stores ADD COLUMN description TEXT NOT NULL DEFAULT ''")
-        if 'photos_json' not in store_fields:
-            conn.execute("ALTER TABLE stores ADD COLUMN photos_json TEXT NOT NULL DEFAULT '[]'")
-        for store in STORES:
-            conn.execute('INSERT OR IGNORE INTO stores '
-                         '(id,name,district,address_hint,latitude,longitude,hours) '
-                         'VALUES (?,?,?,?,?,?,?)', store)
-            images = [INTERIOR_PHOTOS[(store[0] + i) % len(INTERIOR_PHOTOS)]
-                      for i in range(3)]
-            conn.execute('UPDATE stores SET name=?,description=?,photos_json=? WHERE id=?',
-                         (store[1], STORE_DESCRIPTIONS[store[0]],
-                          json.dumps(images), store[0]))
-        if DEMO_PASS:
-            for email, role in [
-                ('customer@demo.test', 'customer'),
-                ('courier@demo.test', 'courier'),
-                ('admin@demo.test', 'admin'),
-            ]:
-                conn.execute('INSERT OR IGNORE INTO users (email,password_hash,role) VALUES (?,?,?)',
-                             (email, password_hash(DEMO_PASS), role))
-        for product in PRODUCTS:
-            conn.execute('INSERT OR IGNORE INTO products '
-                         '(id,name,brand,category,price_cents,discount,description,image_url) '
-                         'VALUES (?,?,?,?,?,?,?,?)', product)
-            # Upgrade old demo USD-priced seed data to the KZT price list
-            # without overwriting admin-set discounts or user stock counts.
-            conn.execute('UPDATE products SET price_cents=? '
-                         'WHERE id=? AND price_cents < 100000',
-                         (product[4], product[0]))
-            for size in range(39, 46):
-                conn.execute('INSERT OR IGNORE INTO stock (product_id,size,quantity) VALUES (?,?,?)',
-                             (product[0], size, 7))
-                for store in STORES:
-                    branch_id, product_id = store[0], product[0]
-                    quantity = (0 if (branch_id + product_id) % 11 == 0
-                                or (branch_id * 3 + product_id + size) % 7 == 0
-                                else (branch_id + product_id + size) % 6 + 1)
-                    conn.execute(
-                        'INSERT OR IGNORE INTO store_stock '
-                        '(store_id,product_id,size,quantity) VALUES (?,?,?,?)',
-                        (branch_id, product_id, size, quantity))
+        if not DATABASE_URL:
+            order_fields = {c['name'] for c in conn.execute('PRAGMA table_info(orders)')}
+            if 'store_id' not in order_fields:
+                conn.execute('ALTER TABLE orders ADD COLUMN store_id INTEGER REFERENCES stores(id)')
+            if 'fulfillment' not in order_fields:
+                conn.execute("ALTER TABLE orders ADD COLUMN fulfillment TEXT NOT NULL DEFAULT 'delivery'")
+            if 'delivery_district' not in order_fields:
+                conn.execute('ALTER TABLE orders ADD COLUMN delivery_district TEXT')
+            if 'delivery_fee_cents' not in order_fields:
+                conn.execute('ALTER TABLE orders ADD COLUMN delivery_fee_cents INTEGER NOT NULL DEFAULT 0')
+            if 'eta_min_days' not in order_fields:
+                conn.execute('ALTER TABLE orders ADD COLUMN eta_min_days INTEGER NOT NULL DEFAULT 0')
+            if 'eta_max_days' not in order_fields:
+                conn.execute('ALTER TABLE orders ADD COLUMN eta_max_days INTEGER NOT NULL DEFAULT 0')
+            store_fields = {c['name'] for c in conn.execute('PRAGMA table_info(stores)')}
+            if 'description' not in store_fields:
+                conn.execute("ALTER TABLE stores ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+            if 'photos_json' not in store_fields:
+                conn.execute("ALTER TABLE stores ADD COLUMN photos_json TEXT NOT NULL DEFAULT '[]'")
+        with conn.pipeline() if DATABASE_URL else nullcontext():
+            for store in STORES:
+                conn.execute('INSERT INTO stores '
+                             '(id,name,district,address_hint,latitude,longitude,hours) '
+                             'VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', store)
+                images = [INTERIOR_PHOTOS[(store[0] + i) % len(INTERIOR_PHOTOS)]
+                          for i in range(3)]
+                conn.execute('UPDATE stores SET name=?,description=?,photos_json=? WHERE id=?',
+                             (store[1], STORE_DESCRIPTIONS[store[0]],
+                              json.dumps(images), store[0]))
+            if DEMO_PASS:
+                for email, role in [
+                    ('customer@demo.test', 'customer'),
+                    ('courier@demo.test', 'courier'),
+                    ('admin@demo.test', 'admin'),
+                ]:
+                    conn.execute('INSERT INTO users (email,password_hash,role) VALUES (?,?,?) ON CONFLICT DO NOTHING',
+                                 (email, password_hash(DEMO_PASS), role))
+            for product in PRODUCTS:
+                conn.execute('INSERT INTO products '
+                             '(id,name,brand,category,price_cents,discount,description,image_url) '
+                             'VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', product)
+                # Upgrade old demo USD-priced seed data to the KZT price list
+                # without overwriting admin-set discounts or user stock counts.
+                conn.execute('UPDATE products SET price_cents=? '
+                             'WHERE id=? AND price_cents < 100000',
+                             (product[4], product[0]))
+                for size in range(39, 46):
+                    conn.execute('INSERT INTO stock (product_id,size,quantity) VALUES (?,?,?) ON CONFLICT DO NOTHING',
+                                 (product[0], size, 7))
+                    for store in STORES:
+                        branch_id, product_id = store[0], product[0]
+                        quantity = (0 if (branch_id + product_id) % 11 == 0
+                                    or (branch_id * 3 + product_id + size) % 7 == 0
+                                    else (branch_id + product_id + size) % 6 + 1)
+                        conn.execute(
+                            'INSERT INTO store_stock '
+                            '(store_id,product_id,size,quantity) VALUES (?,?,?,?) ON CONFLICT DO NOTHING',
+                            (branch_id, product_id, size, quantity))
 
 
 @asynccontextmanager
@@ -465,7 +501,7 @@ def product_dict(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     result['sale_price_cents'] = priced(row)
     result['sizes'] = {str(r['size']): r['quantity'] for r in conn.execute(
         'SELECT size,quantity FROM stock WHERE product_id=? ORDER BY size', (row['id'],))}
-    rating = conn.execute('SELECT AVG(rating) AS value,COUNT(*) AS count FROM reviews '
+    rating = conn.execute('SELECT AVG(CAST(rating AS DOUBLE PRECISION)) AS value,COUNT(*) AS count FROM reviews '
                           'WHERE product_id=?', (row['id'],)).fetchone()
     result['rating'] = round(rating['value'], 1) if rating['value'] is not None else None
     result['review_count'] = rating['count']
@@ -496,8 +532,8 @@ def store_dict(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
     result['photos'] = json.loads(result.pop('photos_json') or '[]')
     result['is_demo'] = True
     result['available_models'] = conn.execute(
-        'SELECT COUNT(DISTINCT product_id) FROM store_stock '
-        'WHERE store_id=? AND quantity>0', (row['id'],)).fetchone()[0]
+        'SELECT COUNT(DISTINCT product_id) AS models FROM store_stock '
+        'WHERE store_id=? AND quantity>0', (row['id'],)).fetchone()['models']
     return result
 
 
@@ -656,13 +692,14 @@ def request_transfer(request: TransferRequest,
         cur = conn.execute(
             'INSERT INTO store_transfers(user_id,source_store_id,destination_store_id,'
             'product_id,size,quantity,status,created_at,updated_at) '
-            "VALUES(?,?,?,?,?,?,'requested',?,?)",
+            "VALUES(?,?,?,?,?,?,'requested',?,?) RETURNING id",
             (user['id'],request.source_store_id,request.destination_store_id,
              request.product_id,request.size,request.quantity,timestamp(),timestamp()))
+        transfer_id = cur.fetchone()['id']
         notify(conn, user['id'], 'Transfer requested',
-               f'Your size EU {request.size} transfer request #{cur.lastrowid} was created.')
+               f'Your size EU {request.size} transfer request #{transfer_id} was created.')
         row = conn.execute('SELECT * FROM store_transfers WHERE id=?',
-                           (cur.lastrowid,)).fetchone()
+                           (transfer_id,)).fetchone()
         return transfer_dict(conn, row)
 
 
@@ -710,7 +747,7 @@ def decide_transfer(transfer_id: int, decision: TransferDecision,
             previous_count = previous['quantity'] if previous else 0
             conn.execute('INSERT INTO store_stock(store_id,product_id,size,quantity) '
                          'VALUES(?,?,?,?) ON CONFLICT(store_id,product_id,size) '
-                         'DO UPDATE SET quantity=quantity+excluded.quantity',
+                         'DO UPDATE SET quantity=store_stock.quantity+excluded.quantity',
                          (row['destination_store_id'],row['product_id'],row['size'],row['quantity']))
             if previous_count == 0:
                 waiting = conn.execute('SELECT user_id FROM restock_alerts WHERE '
@@ -747,7 +784,9 @@ def decide_transfer(transfer_id: int, decision: TransferDecision,
 
 @app.get('/health')
 def health():
-    return {'status': 'ok'}
+    with db() as conn:
+        conn.execute('SELECT 1')
+    return {'status': 'ok', 'database': 'postgresql' if DATABASE_URL else 'sqlite'}
 
 
 @app.post('/auth/register', status_code=201)
@@ -759,7 +798,7 @@ def register(credentials: Credentials):
         try:
             conn.execute('INSERT INTO users(email,password_hash,role) VALUES(?,?,?)',
                          (email, password_hash(credentials.password), 'customer'))
-        except sqlite3.IntegrityError:
+        except (sqlite3.IntegrityError, psycopg.errors.UniqueViolation):
             raise HTTPException(409, 'Email already registered')
     return login(credentials)
 
@@ -918,13 +957,13 @@ def checkout(request: Checkout, user: dict = Depends(require_role('customer'))):
         cursor = conn.execute(
             'INSERT INTO orders(user_id,address,status,total_cents,redeemed_points,'
             'created_at,store_id,fulfillment,delivery_district,delivery_fee_cents,'
-            'eta_min_days,eta_max_days) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+            'eta_min_days,eta_max_days) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
             (user['id'],request.address.strip(),'placed',total,points,timestamp(),
              request.store_id,request.fulfillment,
              quote['district'] if quote else None, fee_cents,
              quote['eta_min_days'] if quote else 0,
              quote['eta_max_days'] if quote else 0))
-        order_id = cursor.lastrowid
+        order_id = cursor.fetchone()['id']
         for pid, size, quantity, unit_price in purchase:
             if request.store_id is None:
                 conn.execute('UPDATE stock SET quantity=quantity-? WHERE product_id=? AND size=?',
@@ -1109,7 +1148,7 @@ def add_supply(supply: Supply, user: dict = Depends(require_role('admin'))):
         if conn.execute('SELECT 1 FROM products WHERE id=?', (supply.product_id,)).fetchone() is None:
             raise HTTPException(404, 'Unknown product')
         conn.execute('INSERT INTO stock(product_id,size,quantity) VALUES(?,?,?) '
-                     'ON CONFLICT(product_id,size) DO UPDATE SET quantity=quantity+excluded.quantity',
+                     'ON CONFLICT(product_id,size) DO UPDATE SET quantity=stock.quantity+excluded.quantity',
                      (supply.product_id, supply.size, supply.quantity))
         conn.execute('INSERT INTO supplies(admin_id,product_id,size,quantity,created_at) '
                      'VALUES(?,?,?,?,?)',
@@ -1134,7 +1173,7 @@ def restock_store(supply: BranchSupply, user: dict = Depends(require_role('admin
         previous = old['quantity'] if old is not None else 0
         conn.execute('INSERT INTO store_stock(store_id,product_id,size,quantity) '
                      'VALUES(?,?,?,?) ON CONFLICT(store_id,product_id,size) '
-                     'DO UPDATE SET quantity=quantity+excluded.quantity',
+                     'DO UPDATE SET quantity=store_stock.quantity+excluded.quantity',
                      (supply.store_id,supply.product_id,supply.size,supply.quantity))
         sent = 0
         if previous == 0:
@@ -1182,3 +1221,4 @@ def stats(_: dict = Depends(require_role('admin'))):
         revenue = conn.execute("SELECT COALESCE(SUM(total_cents),0) AS total FROM orders WHERE status='delivered'").fetchone()['total']
         low_stock = conn.execute('SELECT COUNT(*) AS count FROM stock WHERE quantity < 3').fetchone()['count']
         return {'orders': orders, 'revenue_cents': revenue, 'low_stock_variants': low_stock}
+

@@ -1,6 +1,6 @@
 # SneakerHub
 
-Flutter mobile application for a fictional sneaker store in Almaty. The project uses Flutter, Cubit, FastAPI and SQLite.
+Flutter mobile application for a fictional sneaker store in Almaty. The project uses Flutter, Cubit, FastAPI and PostgreSQL (SQLite for local development).
 
 ## Features
 
@@ -63,7 +63,7 @@ For Chrome use http://127.0.0.1:8000. Local demo accounts: customer@demo.test, a
 | lib/fullstack/api_client.dart | HTTP requests and error handling |
 | lib/fullstack/screens/ | Application screens and navigation |
 | lib/fullstack/widgets/ | Reusable UI |
-| backend/app.py | FastAPI routes and SQLite database |
+| backend/app.py | FastAPI routes and database access |
 | test/ and backend/tests/ | Automated tests |
 
 Main Flutter dependencies: flutter_bloc, provider, http, shared_preferences, flutter_secure_storage, flutter_map, latlong2 and url_launcher. See pubspec.yaml for versions.
@@ -74,7 +74,7 @@ Main Flutter dependencies: flutter_bloc, provider, http, shared_preferences, flu
 - [Products](https://sneakerhub-final-api.onrender.com/products)
 - [API documentation](https://sneakerhub-final-api.onrender.com/docs)
 
-Free Render storage is not permanent across server redeployments. Local theme and cart data are stored on the device. This is an educational prototype.
+Set DATABASE_URL on the API server to a PostgreSQL connection string with TLS. Without it, SQLite uses the local filesystem, which is temporary on free Render services. Starting with an empty database seeds products and stores only in cloud mode without demo credentials. Existing SQLite users and orders are not copied. Local theme and cart data are stored on the device. This is an educational prototype.
 
 ## Variant 0 demonstration
 
@@ -107,3 +107,4 @@ Android emulator captures from the previous UI revision. The current build uses 
 | Stock | More sizes | Size selection | Shopping bag | Dark mode |
 |---|---|---|---|---|
 | ![Stock](docs/screens/stock.webp) | ![Inventory](docs/screens/stock-more.png) | ![Nike](docs/screens/nike.webp) | ![Bag](docs/screens/bag.webp) | ![Dark bag](docs/screens/dark.webp) |
+
