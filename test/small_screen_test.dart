@@ -115,7 +115,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(shop.state.cart.single.quantity, 2);
         final checkout = find.text('Continue to checkout');
-        await tester.ensureVisible(checkout);
+        await tester.scrollUntilVisible(
+          checkout,
+          180,
+          scrollable: find.descendant(
+            of: find.byType(CartPage),
+            matching: find.byType(Scrollable),
+          ).first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(checkout);
         await tester.pumpAndSettle();
