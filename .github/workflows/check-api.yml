@@ -1,0 +1,14 @@
+name: Public API check
+on:
+  push:
+    branches: [qa/cloud-502-check]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for route in health products stores; do
+            curl -fsS --retry 5 --retry-all-errors --retry-delay 7 --max-time 75 -o result -w "$route %{http_code} %{time_total}\n" https://sneakerhub-final-api.onrender.com/$route
+            python -c "import json; d=json.load(open('result')); print(len(d) if isinstance(d,list) else d.get('status'))"
+          done
