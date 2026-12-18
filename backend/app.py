@@ -400,6 +400,18 @@ CREATE TABLE IF NOT EXISTS email_codes (
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    test_email = os.getenv('SNEAKERHUB_TEST_EMAIL', '').strip().lower()
+    if test_email:
+        with db() as conn:
+            probe = conn.execute(
+                "DELETE FROM email_codes WHERE email=? AND purpose='delivery_probe' RETURNING sent_at",
+                (test_email,)).fetchone()
+        if probe and 0 <= time.time() - probe['sent_at'] < 900:
+            try:
+                request_code(CodeRequest(email=test_email, purpose='register'))
+                print('Mail probe accepted', flush=True)
+            except Exception:
+                print('Mail probe failed', flush=True)
     yield
 
 
@@ -807,8 +819,9 @@ class VerifiedCredentials(Credentials):
     code: str = Field(default='', max_length=6)
 
 
-def mail_enabled():
-    return os.getenv('SNEAKERHUB_EMAIL_CODES') == 'true'
+def mail_enabled(email):
+    test_email = os.getenv('SNEAKERHUB_TEST_EMAIL', '').strip().lower()
+    return os.getenv('SNEAKERHUB_EMAIL_CODES') == 'true' or (bool(test_email) and email == test_email)
 
 
 def mail_key():
@@ -837,7 +850,9 @@ def send_code(email, purpose, code):
                   'text': f'{title}: {code}. Valid for 5 minutes. Never share it.'},
             timeout=8)
         response.raise_for_status()
-    except httpx.HTTPError:
+    except httpx.HTTPError as error:
+        if isinstance(error, httpx.HTTPStatusError):
+            print('Mail provider HTTP status', error.response.status_code, flush=True)
         raise HTTPException(503, 'Email delivery failed. Please try again later.')
 
 
@@ -847,7 +862,7 @@ def request_code(request: CodeRequest):
     purpose = request.purpose
     if not re.fullmatch(r'[^@\s,<>]+@[^@\s,<>]+\.[^@\s,<>]+', email):
         raise HTTPException(422, 'Invalid email address')
-    if not mail_enabled():
+    if not mail_enabled(email):
         if purpose == 'register':
             return {'required': False}
         raise HTTPException(503, 'Password reset is not available yet')
@@ -897,7 +912,7 @@ def consume_code(conn, email, purpose, code):
 
 @app.post('/auth/reset')
 def reset_password(credentials: VerifiedCredentials):
-    if not mail_enabled():
+    if not mail_enabled(credentials.email.strip().lower()):
         raise HTTPException(503, 'Password reset is not available yet')
     email = credentials.email.strip().lower()
     with db() as conn:
@@ -916,7 +931,7 @@ def register(credentials: VerifiedCredentials):
     if '@' not in email or '.' not in email.split('@')[-1]:
         raise HTTPException(422, 'Invalid email address')
     with db() as conn:
-        if mail_enabled():
+        if mail_enabled(email):
             conn.execute('BEGIN IMMEDIATE')
             consume_code(conn, email, 'register', credentials.code)
         try:
