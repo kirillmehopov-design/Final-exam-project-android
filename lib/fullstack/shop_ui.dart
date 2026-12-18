@@ -126,3 +126,5 @@ String money(int cents) {
   return '$groups ₸';
 }
 int amount(Json p) => p['sale_price_cents'] as int;
+
+part 'screens/email_code.dart';

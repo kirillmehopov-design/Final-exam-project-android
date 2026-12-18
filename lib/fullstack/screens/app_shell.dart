@@ -73,6 +73,43 @@ class _LoginPageState extends State<LoginPage> {
   final password = TextEditingController();
   bool register = false;
   bool showPassword = false;
+  bool sending = false;
+
+  Future<void> submit({bool reset = false}) async {
+    final shop = context.read<ShopCubit>();
+    if (sending || shop.state.busy || shop.state.catalogLoading) return;
+    final address = email.text.trim();
+    final secret = password.text;
+    final creating = register;
+    setState(() => sending = true);
+    try {
+      if (address.isEmpty) throw const ApiException('Enter your email address first.');
+      if (creating && (secret.length < 8 || secret.length > 128)) {
+        throw const ApiException('Use 8 to 128 characters for your password.');
+      }
+      String? code;
+      if (creating || reset) {
+        final requiredCode = await shop.requestCode(address, reset: reset);
+        if (!mounted) return;
+        if (requiredCode) {
+          code = await Navigator.push<String>(context, MaterialPageRoute(
+            builder: (_) => EmailCodePage(email: address, reset: reset, secret: reset ? '': secret)));
+          if (code == null || !mounted || creating) return;
+        }
+      }
+      if (reset) {
+        password.clear();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Password updated. Sign in again.')));
+        return;
+      }
+      await shop.login(address, secret, register: creating);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -124,10 +161,7 @@ class _LoginPageState extends State<LoginPage> {
             const Text('Password', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             TextField(controller: password, obscureText: !showPassword,
-              onSubmitted: (_) {
-                if (!state.busy && !state.catalogLoading) context.read<ShopCubit>().login(
-                  email.text.trim(), password.text, register: register);
-              },
+              onSubmitted: (_) => submit(),
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.lock_outline),
                 hintText: register ? '8 or more characters' : 'Your password',
@@ -139,15 +173,18 @@ class _LoginPageState extends State<LoginPage> {
               )),
             const SizedBox(height: 24),
             SizedBox(height: 54, child: FilledButton(
-              onPressed: state.busy || state.catalogLoading ? null : () => context.read<ShopCubit>().login(
-                email.text.trim(), password.text, register: register),
-              child: state.busy ? const SizedBox(height: 19, width: 19,
+              onPressed: sending || state.busy || state.catalogLoading ? null : () => submit(),
+              child: sending || state.busy ? const SizedBox(height: 19, width: 19,
                 child: CircularProgressIndicator(strokeWidth: 2))
                 : Text(register ? 'Create my account' : 'Sign in to SneakerHub'),
             )),
             const SizedBox(height: 8),
+            if (!register) TextButton(
+              onPressed: sending || state.busy ? null : () => submit(reset: true),
+              child: const Text('Forgot password?'),
+            ),
             TextButton(
-              onPressed: state.busy ? null : () => setState(() => register = !register),
+              onPressed: sending || state.busy ? null : () => setState(() => register = !register),
               child: Text(register ? 'Already a member? Sign in'
                 : 'New here? Create an account'),
             ),
