@@ -99,70 +99,48 @@ class ShopCubit extends Cubit<ShopState> {
           storeId: localStore.cartStoreId,
         ));
 
-  List<Json> _parseProducts(dynamic data) {
-    final maps = asJsonList(data);
-    return maps.map((json) {
-      final normalized = ApiProduct.normalize(json);
-      ApiProduct.fromJson(normalized);
-      return normalized;
-    }).toList();
+  Future<void> _clearSession() async {
+    api.token = null;
+    await secureSession?.clearToken();
+    await localStore.clearShoppingData();
+    if (!isClosed) emit(ShopState(products: state.products));
   }
 
-  Future<void> initialize() async {
-    if (isClosed || state.catalogLoading) return;
-    emit(state.copyWith(catalogLoading: true, clearCatalogError: true));
-    try {
-      final products = _parseProducts(await api.get('/products'));
-      if (isClosed) return;
-      emit(state.copyWith(products: products));
-      await localStore.saveCatalog(products);
-      if (api.token != null) {
-        try {
-          await _refreshAll();
-        } on ApiException catch (error) {
-          // Only an invalid session should remove the saved token.
-          if (error.statusCode != 401) rethrow;
-          api.token = null;
-          await secureSession?.clearToken();
-          if (!isClosed) emit(state.copyWith(clearUser: true));
-        }
-      }
-      if (!isClosed) {
-        emit(state.copyWith(catalogLoading: false, clearCatalogError: true));
-      }
-    } catch (error) {
-      if (!isClosed) {
-        emit(state.copyWith(
-          catalogLoading: false,
-          catalogError: error.toString(),
-          error: true,
-        ));
-      }
-    }
-  }
+  Future<void> initialize() => run(_refreshAll, loadingCatalog: true);
 
   Future<void> retryCatalog() => initialize();
 
-  Future<void> run(Future<void> Function() action, {String? success}) async {
+  Future<void> run(Future<void> Function() action,
+      {String? success, bool loadingCatalog = false}) async {
     if (isClosed || state.busy) return;
-    emit(state.copyWith(busy: true, clearNotice: true));
+    emit(state.copyWith(
+      busy: true,
+      catalogLoading: loadingCatalog,
+      clearCatalogError: loadingCatalog,
+      clearNotice: true,
+    ));
     try {
       await action();
       if (isClosed) return;
       emit(state.copyWith(
         busy: false,
+        catalogLoading: false,
         notice: success,
         clearNotice: success == null,
         error: false,
-        clearCatalogError: true,
       ));
     } catch (e) {
       if (isClosed) return;
+      if (e is ApiException && e.statusCode == 401 && api.token != null) {
+        await _clearSession();
+        return;
+      }
       emit(state.copyWith(
         busy: false,
+        catalogLoading: false,
         notice: e.toString(),
         error: true,
-        catalogError: state.user == null ? null : e.toString(),
+        catalogError: state.catalogLoading ? e.toString() : null,
       ));
     }
   }
@@ -175,9 +153,17 @@ class ShopCubit extends Cubit<ShopState> {
         final result = Map<String, dynamic>.from(await api.post(
             register ? '/auth/register' : '/auth/login',
             {'email': email, 'password': password}));
+        if (isClosed) return;
+        await localStore.clearShoppingData();
         api.token = result['token'] as String;
         await secureSession?.saveToken(api.token!);
-        emit(state.copyWith(user: Map<String, dynamic>.from(result['user'] as Map), tab: 0));
+        if (isClosed) return;
+        emit(ShopState(
+          user: Map<String, dynamic>.from(result['user'] as Map),
+          products: state.products,
+          busy: true,
+          catalogLoading: true,
+        ));
         await _refreshAll();
       }, success: 'Welcome to SneakerHub!');
 
@@ -185,22 +171,22 @@ class ShopCubit extends Cubit<ShopState> {
         try {
           await api.post('/auth/logout');
         } finally {
-          api.token = null;
-          await secureSession?.clearToken();
-          await localStore.clearShoppingData();
-          emit(ShopState(products: state.products));
+          await _clearSession();
         }
       }, success: null);
 
   Future<void> _refreshAll() async {
-    final products = _parseProducts(await api.get('/products'));
+    final data = await api.get('/products');
     if (isClosed) return;
-    await localStore.saveCatalog(products);
-    if (isClosed) return;
-    if (api.token == null) {
-      emit(state.copyWith(products: products));
-      return;
+    final List<Json> products;
+    try {
+      products = asJsonList(data).map(ApiProduct.normalize).toList();
+    } catch (_) {
+      throw const ApiException('Invalid catalog data. Try again.');
     }
+    emit(state.copyWith(products: products, clearCatalogError: true));
+    await localStore.saveCatalog(products);
+    if (isClosed || api.token == null) return;
     final user = Map<String, dynamic>.from(await api.get('/me'));
     final orders = asJsonList(await api.get('/orders'));
     final notifications = asJsonList(await api.get('/notifications'));
@@ -223,19 +209,18 @@ class ShopCubit extends Cubit<ShopState> {
         clearCatalogError: true));
   }
 
-  Future<void> refresh() => run(_refreshAll, success: 'Updated');
+  Future<void> refresh() => run(_refreshAll, success: 'Updated', loadingCatalog: true);
 
-  /// Lightweight foreground sync so delivery arrivals and price-drop
-  /// notifications appear without manually reopening the app.
-  /// This is NOT a system push notification or background GPS tracking.
+  // Check for updates while the dashboard is open.
   Future<void> pollUpdates() async {
-    if (state.user == null || state.busy || api.token == null) return;
+    final token = api.token;
+    if (isClosed || state.user == null || state.busy || token == null) return;
     try {
       final updates = await Future.wait<dynamic>([
         api.get('/orders'),
         api.get('/notifications'),
       ]);
-      if (isClosed || state.user == null) return;
+      if (isClosed || state.busy || api.token != token) return;
       emit(state.copyWith(
         orders: asJsonList(updates[0]),
         notifications: asJsonList(updates[1]),

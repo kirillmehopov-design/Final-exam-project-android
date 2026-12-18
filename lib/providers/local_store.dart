@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/cart_line.dart';
+import '../models/api_product.dart';
 
 class LocalStore {
   static const _themeKey = 'sneakerhub.theme.dark';
@@ -50,7 +51,8 @@ class LocalStore {
     try {
       final data = jsonDecode(prefs.getString(_catalogKey) ?? '[]');
       if (data is! List) return [];
-      return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+      return data.map((item) =>
+          ApiProduct.normalize(Map<String, dynamic>.from(item as Map))).toList();
     } catch (_) {
       return [];
     }
