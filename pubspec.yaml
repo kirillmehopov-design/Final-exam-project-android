@@ -1,5 +1,5 @@
 name: lab10_from_lab9
-description: SneakerHub Almaty final, Flutter BLoC, REST, SQLite and Lab 11 vault.
+description: SneakerHub Almaty final, Flutter BLoC, REST, PostgreSQL and Lab 11 vault.
 publish_to: 'none'
 version: 1.1.0+2
 
@@ -27,6 +27,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/launch.webp
 
 # Generated icon and splash assets (tooling/create_brand_icon.py).
 flutter_launcher_icons:
@@ -50,3 +52,4 @@ flutter_native_splash:
   android_12:
     color: "#141414"
     image: assets/brand/sneakerhub_splash.png
+
