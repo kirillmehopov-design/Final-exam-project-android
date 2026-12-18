@@ -1,0 +1,23 @@
+name: Verify live PostgreSQL
+on:
+  push:
+    branches: [feature/postgres-static-splash]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python - <<'PY'
+          import json, urllib.request
+          def get(path):
+              with urllib.request.urlopen('https://sneakerhub-final-api.onrender.com/'+path, timeout=90) as r:
+                  return json.load(r)
+          health=get('health')
+          print(health)
+          assert health['database']=='postgresql'
+          products, stores=get('products'), get('stores')
+          print(len(products),'products',len(stores),'stores')
+          assert len(products)==12 and len(stores)==10
+          assert len(get('stores/1/products'))==12
+          PY
