@@ -89,11 +89,14 @@ jobs:
           shot('restart')
           tap('Bag')
           def refresh():
-              shell('input','tap',512,102)
+              tap('Refresh products and orders')
               time.sleep(3)
           def nodes():
               shell('uiautomator','dump','/sdcard/check.xml')
               return shell('cat','/sdcard/check.xml')
+          import os, signal
+          os.kill(int(os.environ['SERVER_PID']),signal.SIGTERM)
+          time.sleep(2)
           shell('svc','wifi','disable')
           shell('svc','data','disable')
           time.sleep(3)
@@ -104,10 +107,15 @@ jobs:
           locate('Retry')
           shell('svc','wifi','enable')
           shell('svc','data','enable')
+          with open('api.log','a') as log:
+              server = sp.Popen(['python','-m','uvicorn','fixture:app','--port','8000'],cwd='backend',stdout=log,stderr=log)
+          import atexit
+          atexit.register(server.terminate)
           time.sleep(9)
           tap('Retry')
           time.sleep(4)
           shot('online')
+          assert 'GET /products HTTP/1.1" 200' in open('api.log').read()
           assert 'Offline mode' not in nodes()
           print('Android offline and repeated Retry passed')
           def link():
@@ -118,9 +126,12 @@ jobs:
           link()
           print('Product deep link passed')
           assert 'GET /photo ' in open('api.log').read()
+          print("Photo loaded from fixture")
           shell('am','force-stop',pkg)
           start()
           locate('Saved')
+          server.terminate()
+          server.wait()
           shell('svc','wifi','disable')
           shell('svc','data','disable')
           time.sleep(3)
@@ -130,14 +141,14 @@ jobs:
           PY
           cat > run.sh <<'SH'
           set -eu
-          (cd backend && python -m uvicorn fixture:app --port 8000) >api.log 2>&1 &
+          (cd backend && exec python -m uvicorn fixture:app --port 8000) >api.log 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
           adb shell wm density 320
           adb shell wm size 640x1280
           adb install build/app/outputs/flutter-apk/app-debug.apk
           curl -fsS http://localhost:8000/health
-          python check.py
+          SERVER_PID=$server python -u check.py
           SH
       - uses: reactivecircus/android-emulator-runner@v2
         with:
