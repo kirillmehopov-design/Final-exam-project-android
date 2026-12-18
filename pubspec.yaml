@@ -27,8 +27,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/launch.webp
 
 # Generated icon and splash assets (tooling/create_brand_icon.py).
 flutter_launcher_icons:
@@ -52,4 +50,3 @@ flutter_native_splash:
   android_12:
     color: "#141414"
     image: assets/brand/sneakerhub_splash.png
-
