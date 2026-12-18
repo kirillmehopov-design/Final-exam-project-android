@@ -59,7 +59,16 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final email = TextEditingController(text: 'customer@demo.test');
+  final email = TextEditingController();
+  late final bool localDemo;
+
+  @override
+  void initState() {
+    super.initState();
+    final host = Uri.parse(context.read<ShopCubit>().api.baseUrl).host;
+    localDemo = const ['localhost', '127.0.0.1', '10.0.2.2'].contains(host);
+    if (localDemo) email.text = 'customer@demo.test';
+  }
   final password = TextEditingController();
   bool register = false;
   bool showPassword = false;
@@ -115,12 +124,12 @@ class _LoginPageState extends State<LoginPage> {
             const SizedBox(height: 8),
             TextField(controller: password, obscureText: !showPassword,
               onSubmitted: (_) {
-                if (!state.busy) context.read<ShopCubit>().login(
+                if (!state.busy && !state.catalogLoading) context.read<ShopCubit>().login(
                   email.text.trim(), password.text, register: register);
               },
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.lock_outline),
-                hintText: 'Your password',
+                hintText: register ? '8 or more characters' : 'Your password',
                 suffixIcon: IconButton(
                   tooltip: showPassword ? 'Hide password' : 'Show password',
                   icon: Icon(showPassword ? Icons.visibility_off_outlined
@@ -129,7 +138,7 @@ class _LoginPageState extends State<LoginPage> {
               )),
             const SizedBox(height: 24),
             SizedBox(height: 54, child: FilledButton(
-              onPressed: state.busy ? null : () => context.read<ShopCubit>().login(
+              onPressed: state.busy || state.catalogLoading ? null : () => context.read<ShopCubit>().login(
                 email.text.trim(), password.text, register: register),
               child: state.busy ? const SizedBox(height: 19, width: 19,
                 child: CircularProgressIndicator(strokeWidth: 2))
@@ -137,11 +146,12 @@ class _LoginPageState extends State<LoginPage> {
             )),
             const SizedBox(height: 8),
             TextButton(
-              onPressed: () => setState(() => register = !register),
+              onPressed: state.busy ? null : () => setState(() => register = !register),
               child: Text(register ? 'Already a member? Sign in'
                 : 'New here? Create an account'),
             ),
             const SizedBox(height: 18),
+            if (localDemo) ...[
             Divider(color: Theme.of(context).dividerColor),
             const SizedBox(height: 12),
             Text('EXPLORE THE DEMO', textAlign: TextAlign.center,
@@ -164,6 +174,7 @@ class _LoginPageState extends State<LoginPage> {
                     }),
                   ),
               ]),
+            ],
             const SizedBox(height: 20),
             Text('Educational prototype • No real purchases or deliveries',
               textAlign: TextAlign.center,
@@ -294,13 +305,13 @@ class _DashboardState extends State<Dashboard> {
         titleSpacing: desktop ? 32 : 18,
         title: InkWell(
           onTap: () => cubit.selectTab(0),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.auto_awesome_rounded, color: SneakerDesign.ink, size: 27),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.auto_awesome_rounded, size: 27),
             const SizedBox(width: 4),
             Text('SNEAKERHUB.', style: TextStyle(
               fontSize: desktop ? 22 : 18, letterSpacing: -1.1,
               fontWeight: FontWeight.w900)),
-          ]),
+          ])),
         ),
         actions: [
           if (desktop) ...[
@@ -351,6 +362,9 @@ class _DashboardState extends State<Dashboard> {
           const SneakerSiteFooter(compact: true),
       ]),
       bottomNavigationBar: desktop ? null : NavigationBar(
+        labelBehavior: MediaQuery.sizeOf(context).width < 360
+            ? NavigationDestinationLabelBehavior.onlyShowSelected
+            : NavigationDestinationLabelBehavior.alwaysShow,
         selectedIndex: barSelected,
         onDestinationSelected: (index) => cubit.selectTab(bottomIndices[index]),
         destinations: [
@@ -361,7 +375,8 @@ class _DashboardState extends State<Dashboard> {
                     label: Text('$count'), child: Icon(icons[index]))
                 : Icon(icons[index]),
               selectedIcon: Icon(icons[index], color: SneakerDesign.ink),
-              label: names[index],
+              label: names[index] == 'Discover' && MediaQuery.sizeOf(context).width < 360
+                  ? 'Shop' : names[index],
             ),
         ],
       ),

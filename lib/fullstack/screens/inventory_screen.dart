@@ -112,7 +112,7 @@ class InventoryPage extends StatelessWidget {
     if (!context.mounted || branches.isEmpty) return;
     int branchId = branches.first['id'] as int;
     int size = 42;
-    final field = TextEditingController(text: '5');
+    var field = '5';
     final result = await showDialog<(int,int,int)>(
       context: context,
       builder: (dialog) => StatefulBuilder(
@@ -139,7 +139,7 @@ class InventoryPage extends StatelessWidget {
                   DropdownMenuItem(value: n, child: Text('EU $n'))],
                 onChanged: (v) => change(() => size = v ?? size),
               ),
-              TextField(controller: field, keyboardType: TextInputType.number,
+              TextFormField(initialValue: field, onChanged: (value) => field = value, keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'Quantity to receive')),
               const SizedBox(height: 8),
               const Text('Restocking a sold-out size sends in-app alerts to subscribers.',
@@ -150,7 +150,7 @@ class InventoryPage extends StatelessWidget {
             TextButton(onPressed: () => Navigator.pop(dialog),
               child: const Text('Cancel')),
             FilledButton(onPressed: () {
-              final quantity = int.tryParse(field.text);
+              final quantity = int.tryParse(field);
               if (quantity == null || quantity <= 0) return;
               Navigator.pop(dialog, (branchId, size, quantity));
             }, child: const Text('Receive at branch')),
@@ -158,7 +158,6 @@ class InventoryPage extends StatelessWidget {
         ),
       ),
     );
-    field.dispose();
     if (result != null && context.mounted) {
       await context.read<ShopCubit>().restockBranch(
           result.$1, product['id'] as int, result.$2, result.$3);
@@ -168,20 +167,21 @@ class InventoryPage extends StatelessWidget {
   Future<void> _supply(BuildContext context, Json product) async {
     final stock = Map<String, dynamic>.from(product['sizes'] as Map);
     var size = int.parse(stock.keys.first);
-    final quantity = TextEditingController(text: '5');
+    var quantity = '5';
     final result = await showDialog<(int, int)>(context: context,
       builder: (dialog) => StatefulBuilder(builder: (dialog, setDialog) => AlertDialog(
+        scrollable: true,
         title: const Text('Receive stock'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           DropdownButtonFormField<int>(initialValue: size,
             items: [for (final s in stock.keys) DropdownMenuItem(value: int.parse(s), child: Text('EU $s'))],
             onChanged: (v) => setDialog(() => size = v ?? size)),
-          TextField(controller: quantity, keyboardType: TextInputType.number,
+          TextFormField(initialValue: quantity, onChanged: (value) => quantity = value, keyboardType: TextInputType.number,
             decoration: const InputDecoration(labelText: 'Quantity')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, (size, int.tryParse(quantity.text) ?? 0)),
+          FilledButton(onPressed: () => Navigator.pop(dialog, (size, int.tryParse(quantity) ?? 0)),
             child: const Text('Add supply')),
         ],
       )));
@@ -191,14 +191,14 @@ class InventoryPage extends StatelessWidget {
   }
 
   Future<void> _discount(BuildContext context, Json p) async {
-    final field = TextEditingController(text: '${p['discount']}');
+    var field = '${p['discount']}';
     final percent = await showDialog<int>(context: context, builder: (dialog) => AlertDialog(
       title: const Text('Discount (%)'),
-      content: TextField(controller: field, keyboardType: TextInputType.number,
+      content: TextFormField(initialValue: field, onChanged: (value) => field = value, keyboardType: TextInputType.number,
         decoration: const InputDecoration(labelText: '0 to 90')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(dialog, int.tryParse(field.text)),
+        FilledButton(onPressed: () => Navigator.pop(dialog, int.tryParse(field)),
           child: const Text('Save')),
       ],
     ));

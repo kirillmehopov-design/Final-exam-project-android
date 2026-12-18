@@ -28,6 +28,7 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   void _clearFilters() => setState(() {
+    _searchDebounce?.cancel();
     query = '';
     brand = 'All';
     category = 'All';

@@ -1,0 +1,65 @@
+name: SneakerHub Android preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/final-defense-ready]
+    paths:
+      - '.github/workflows/android-preview.yml'
+      - 'tooling/android_preview.py'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build a test APK for the local demo API
+        run: |
+          flutter create --platforms=android .
+          sed -i 's|</manifest>|<application android:usesCleartextTraffic="true" /></manifest>|' android/app/src/debug/AndroidManifest.xml
+          python -m pip install -r backend/requirements.txt
+          python tooling/create_brand_icon.py
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
+          flutter build apk --debug --dart-define=API_BASE_URL=http://127.0.0.1:8000
+      - name: Enable the Android emulator on this runner
+        run: sudo setfacl -m u:$(whoami):rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: python tooling/android_preview.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-small-screen
+          path: screenshots/
+          if-no-files-found: warn
+  cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public API without creating accounts
+        run: |
+          for route in health products stores; do
+            curl -fsS --retry 3 --max-time 80 "https://sneakerhub-final-api.onrender.com/$route" -o "$route.json"
+          done
+          python - <<'PY'
+          import json
+          assert json.load(open('health.json'))['status'] == 'ok'
+          products = json.load(open('products.json'))
+          stores = json.load(open('stores.json'))
+          print(len(products), 'products,', len(stores), 'stores')
+          assert len(stores) == 10 and products and all('sale_price_cents' in p for p in products)
+          PY

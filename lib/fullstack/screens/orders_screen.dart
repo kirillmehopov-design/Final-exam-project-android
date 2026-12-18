@@ -86,36 +86,35 @@ class OrdersPage extends StatelessWidget {
   }
 
   Future<void> _verifyPickup(BuildContext context, int id) async {
-    final field = TextEditingController();
+    var field = '';
     final code = await showDialog<String>(
       context: context, builder: (dialog) => AlertDialog(
         title: const Text('Pickup code'),
-        content: TextField(controller: field,
+        content: TextFormField(initialValue: field, onChanged: (value) => field = value,
           keyboardType: TextInputType.number, maxLength: 6,
           decoration: const InputDecoration(labelText: '6-digit customer code')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog),
             child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, field.text),
+          FilledButton(onPressed: () => Navigator.pop(dialog, field),
             child: const Text('Confirm pickup')),
         ],
       ),
     );
-    field.dispose();
     if (code != null && context.mounted) {
       await context.read<ShopCubit>().confirmPickup(id, code);
     }
   }
 
   Future<void> _verifyCode(BuildContext context, int id) async {
-    final field = TextEditingController();
+    var field = '';
     final code = await showDialog<String>(context: context, builder: (dialog) => AlertDialog(
       title: const Text('One-time handoff code'),
-      content: TextField(controller: field, keyboardType: TextInputType.number,
+      content: TextFormField(initialValue: field, onChanged: (value) => field = value, keyboardType: TextInputType.number,
         maxLength: 6, decoration: const InputDecoration(labelText: '6 digits from customer')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(dialog, field.text), child: const Text('Verify')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, field), child: const Text('Verify')),
       ],
     ));
     if (code != null && context.mounted) await context.read<ShopCubit>().courierDeliver(id, code);

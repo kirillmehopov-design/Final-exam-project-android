@@ -40,29 +40,27 @@ class ProfilePage extends StatelessWidget {
                       CircleAvatar(
                         radius: 27,
                         backgroundColor: SneakerDesign.lime,
-                        child: Text(email[0].toUpperCase(),
+                        child: Text(email.isEmpty ? '?' : email[0].toUpperCase(),
                           style: const TextStyle(
                             fontWeight: FontWeight.w900, fontSize: 24,
                             color: SneakerDesign.ink)),
                       ),
                       const SizedBox(width: 13),
-                      Column(crossAxisAlignment: CrossAxisAlignment.start,
+                      Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('WELCOME TO THE CLUB',
                             style: TextStyle(color: SneakerDesign.lime,
                               fontSize: 10, letterSpacing: 1.4,
                               fontWeight: FontWeight.w900)),
                           const SizedBox(height: 5),
-                          SizedBox(width: MediaQuery.sizeOf(context).width < 390
-                              ? 185 : 280,
-                            child: Text(email, maxLines: 1,
+                          Text(email, maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Colors.white,
-                                fontSize: 15, fontWeight: FontWeight.bold))),
+                                fontSize: 15, fontWeight: FontWeight.bold)),
                           Text('Role: ${role.toUpperCase()}',
                             style: const TextStyle(color: Colors.white70,
                               fontSize: 11)),
-                        ]),
+                        ])),
                     ]),
                     Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       const Text('SNEAKER POINTS',
@@ -112,6 +110,8 @@ class ProfilePage extends StatelessWidget {
                     subtitle: const Text('Lab 11 • Saved on this device'),
                     trailing: const Icon(Icons.arrow_outward),
                     onTap: () async {
+                      await context.read<NotesVaultProvider>().setDarkMode(dark);
+                      if (!context.mounted) return;
                       await Navigator.of(context).push<void>(
                         MaterialPageRoute(builder: (_) =>
                           ChangeNotifierProvider<NotesVaultProvider>.value(

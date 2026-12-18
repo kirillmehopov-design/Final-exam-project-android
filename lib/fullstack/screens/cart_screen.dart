@@ -12,7 +12,7 @@ class CartPage extends StatelessWidget {
       final p = cubit.product(item.productId);
       return sum + (p == null ? 0 : amount(p) * item.quantity);
     });
-    if (cart.isEmpty) return Center(child: Column(
+    if (cart.isEmpty) return Center(child: SingleChildScrollView(child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         const Icon(Icons.shopping_bag_outlined, size: 65,
@@ -27,7 +27,7 @@ class CartPage extends StatelessWidget {
           onPressed: () => cubit.selectTab(0),
           icon: const Icon(Icons.arrow_back),
           label: const Text('Explore sneakers')),
-      ]));
+      ])));
 
     Widget orderCard() => Card(
       margin: EdgeInsets.zero,
@@ -39,26 +39,27 @@ class CartPage extends StatelessWidget {
             const Text('Order summary', style: TextStyle(
               fontSize: 22, fontWeight: FontWeight.w900)),
             const SizedBox(height: 20),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
               Text('Subtotal ($count items)'),
               Text(money(subtotal), style: const TextStyle(
                 fontWeight: FontWeight.bold)),
             ]),
             const SizedBox(height: 12),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
               const Text('Delivery'),
               Text('At checkout', style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ]),
             const Divider(height: 30),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
               const Text('Subtotal', style: TextStyle(fontWeight: FontWeight.bold)),
               Text(money(subtotal), style: const TextStyle(
                 fontWeight: FontWeight.w900, fontSize: 23)),
             ]),
             const SizedBox(height: 20),
             SizedBox(height: 54, child: FilledButton.icon(
-              onPressed: cubit.state.busy ? null : () => _checkout(context),
+              onPressed: cubit.state.busy || cart.any((item) => cubit.product(item.productId) == null)
+                  ? null : () => _checkout(context),
               icon: const Icon(Icons.lock_outline),
               label: const Text('Continue to checkout'),
             )),
@@ -71,7 +72,7 @@ class CartPage extends StatelessWidget {
       ),
     );
 
-    Widget items() => ListView(
+    Widget items({bool showSummary = false}) => ListView(
       padding: EdgeInsets.zero,
       children: [
         SneakerDesign.eyebrow('Your selection'),
@@ -132,7 +133,7 @@ class CartPage extends StatelessWidget {
                           Text('EU ${item.size}  •  ${money(amount(p))}',
                             style: Theme.of(context).textTheme.bodySmall),
                           const SizedBox(height: 9),
-                          Row(mainAxisSize: MainAxisSize.min, children: [
+                          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                             IconButton(
                               visualDensity: VisualDensity.compact,
                               tooltip: 'Remove one',
@@ -147,7 +148,7 @@ class CartPage extends StatelessWidget {
                               onPressed: () => cubit.changeQuantity(
                                 item, item.quantity + 1),
                               icon: const Icon(Icons.add_circle_outline, size: 21)),
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             Text(money(amount(p) * item.quantity),
                               maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -159,7 +160,17 @@ class CartPage extends StatelessWidget {
                   ),
                 ),
               ),
+            )
+          else
+            ListTile(
+              title: const Text('Product unavailable'),
+              trailing: IconButton(
+                tooltip: 'Remove item',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => cubit.changeQuantity(item, 0),
+              ),
             ),
+        if (showSummary) orderCard(),
       ],
     );
 
@@ -176,12 +187,7 @@ class CartPage extends StatelessWidget {
                 SizedBox(width: 330, child: SingleChildScrollView(
                   child: orderCard())),
               ])
-            : Column(children: [
-                Expanded(child: items()),
-                SafeArea(top: false,
-                  child: Padding(padding: const EdgeInsets.only(top: 9),
-                    child: orderCard())),
-              ]),
+            : SafeArea(top: false, child: items(showSummary: true)),
         ),
       ));
     });
@@ -189,8 +195,8 @@ class CartPage extends StatelessWidget {
 
   Future<void> _checkout(BuildContext context) async {
     final cubit = context.read<ShopCubit>();
-    final address = TextEditingController(text: 'Almaty, apartment / street');
-    final promo = TextEditingController();
+    var address = 'Almaty, apartment / street';
+    var promo = '';
     var usePoints = false;
     var fulfillment = 'delivery';
     var district = 'Almaly';
@@ -215,6 +221,7 @@ class CartPage extends StatelessWidget {
                   const SizedBox(height: 12),
                   if (cubit.state.storeId != null) ...[
                     SegmentedButton<String>(
+                      direction: Axis.vertical,
                       segments: const [
                         ButtonSegment(value: 'delivery',
                           label: Text('Home delivery'), icon: Icon(Icons.local_shipping_outlined)),
@@ -228,6 +235,7 @@ class CartPage extends StatelessWidget {
                   ],
                   if (fulfillment == 'delivery') ...[
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: district,
                       decoration: const InputDecoration(
                         labelText: 'Destination district • Almaty',
@@ -280,8 +288,9 @@ class CartPage extends StatelessWidget {
                     const SizedBox(height: 8),
                   ] else
                     const Text('Free pickup • Collect from selected demo branch.'),
-                  TextField(
-                    controller: address,
+                  TextFormField(
+                    initialValue: address,
+                    onChanged: (value) => address = value,
                     decoration: InputDecoration(
                       labelText: fulfillment == 'pickup'
                         ? 'Collection contact or note'
@@ -290,7 +299,7 @@ class CartPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  TextField(controller: promo, decoration: const InputDecoration(
+                  TextFormField(initialValue: promo, onChanged: (value) => promo = value, decoration: const InputDecoration(
                     labelText: 'Promo code (WELCOME10)', border: OutlineInputBorder())),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -307,13 +316,13 @@ class CartPage extends StatelessWidget {
               child: const Text('Cancel')),
             FilledButton(
               onPressed: () {
-                if (address.text.trim().length < 8) {
+                if (address.trim().length < 8) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(content: Text('Enter a longer address or contact note')));
                   return;
                 }
                 Navigator.pop(dialogContext,
-                    (address.text.trim(), promo.text.trim(), usePoints,
+                    (address.trim(), promo.trim(), usePoints,
                      fulfillment, district));
               },
               child: const Text('Place demo order'),
@@ -322,8 +331,6 @@ class CartPage extends StatelessWidget {
         ),
       ),
     );
-    address.dispose();
-    promo.dispose();
     if (order != null && context.mounted) {
       await context.read<ShopCubit>().checkout(order.$1, order.$2, order.$3,
         fulfillment: order.$4,

@@ -16,7 +16,6 @@ class _ProductPageState extends State<ProductPage> {
   @override
   void initState() {
     super.initState();
-    reviewFuture = context.read<ShopCubit>().reviews(widget.productId);
     if (widget.storeId != null) {
       branchFuture = context.read<ShopCubit>().api
         .get('/stores/${widget.storeId}/products/${widget.productId}')
@@ -51,8 +50,16 @@ class _ProductPageState extends State<ProductPage> {
     final cubit = context.watch<ShopCubit>();
     final product = branch ?? cubit.product(widget.productId);
     if (product == null) {
-      return const Scaffold(body: Center(child: Text('Product not found')));
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(child: cubit.state.catalogLoading
+          ? const CircularProgressIndicator()
+          : cubit.state.catalogError != null
+              ? FilledButton(onPressed: cubit.retryCatalog, child: const Text('Retry'))
+              : const Text('Product not found')),
+      );
     }
+    reviewFuture ??= cubit.reviews(widget.productId);
     final sizes = Map<String, dynamic>.from(product['sizes'] as Map);
     final inStock = sizes.entries.where((entry) => (entry.value as num) > 0)
       .map((entry) => int.parse(entry.key)).toList()..sort();
@@ -144,7 +151,7 @@ class _ProductPageState extends State<ProductPage> {
         Text(product['description'] as String,
           style: Theme.of(context).textTheme.bodyLarge),
         const SizedBox(height: 23),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Wrap(alignment: WrapAlignment.spaceBetween, children: [
           const Text('Select your EU size',
             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
           Text('39–45 • EU', style: Theme.of(context).textTheme.bodySmall),
@@ -408,26 +415,27 @@ class _ProductPageState extends State<ProductPage> {
   }
 
   Future<void> _writeReview(BuildContext context) async {
-    final text = TextEditingController();
+    var text = '';
     var rating = 5;
     final result = await showDialog<(int, String)>(context: context, builder: (context) =>
       StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
+        scrollable: true,
         title: const Text('Review purchased sneakers'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           DropdownButtonFormField<int>(initialValue: rating,
             items: [for (int n = 1; n <= 5; n++) DropdownMenuItem(value: n, child: Text('$n stars'))],
             onChanged: (v) => setDialogState(() => rating = v ?? 5)),
-          TextField(controller: text, minLines: 2, maxLines: 4,
+          TextField(onChanged: (value) => text = value, minLines: 2, maxLines: 4,
             decoration: const InputDecoration(labelText: 'Your review')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, (rating, text.text)),
+          FilledButton(onPressed: () => Navigator.pop(context, (rating, text)),
             child: const Text('Submit')),
         ],
       )));
-    if (!mounted || result == null) return;
+    if (!context.mounted || result == null) return;
     await context.read<ShopCubit>().submitReview(widget.productId, result.$1, result.$2);
-    if (mounted) setState(() => reviewFuture = context.read<ShopCubit>().reviews(widget.productId));
+    if (context.mounted && mounted) setState(() => reviewFuture = context.read<ShopCubit>().reviews(widget.productId));
   }
 }
