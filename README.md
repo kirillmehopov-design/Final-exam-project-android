@@ -98,4 +98,12 @@ GitHub Actions builds Android APK and Web and runs Flutter and backend tests. Au
 
 ## Screenshots
 
-Real Android screenshots must be captured during the device test and added here. No screenshots are claimed until they are captured.
+Android emulator captures from the previous UI revision. The current build uses shorter product and store titles.
+
+| Catalog | Product | Saved | Store map | Store details |
+|---|---|---|---|---|
+| ![Catalog](docs/screens/catalog.png) | ![ASICS](docs/screens/asics.webp) | ![Wishlist](docs/screens/saved.png) | ![Map](docs/screens/map.webp) | ![Branch](docs/screens/store.webp) |
+
+| Stock | More sizes | Size selection | Shopping bag | Dark mode |
+|---|---|---|---|---|
+| ![Stock](docs/screens/stock.webp) | ![Inventory](docs/screens/stock-more.png) | ![Nike](docs/screens/nike.webp) | ![Bag](docs/screens/bag.webp) | ![Dark bag](docs/screens/dark.webp) |

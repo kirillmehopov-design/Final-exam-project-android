@@ -40,7 +40,7 @@ class CartPage extends StatelessWidget {
               fontSize: 22, fontWeight: FontWeight.w900)),
             const SizedBox(height: 20),
             Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
-              Text('Subtotal ($count items)'),
+              Text('Subtotal ($count ${count == 1 ? 'item' : 'items'})'),
               Text(money(subtotal), style: const TextStyle(
                 fontWeight: FontWeight.bold)),
             ]),
@@ -80,7 +80,7 @@ class CartPage extends StatelessWidget {
         Text('Shopping bag.', style: Theme.of(context).textTheme.headlineMedium
           ?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -1.3)),
         const SizedBox(height: 5),
-        Text('$count items saved for checkout.',
+        Text('$count ${count == 1 ? 'item' : 'items'} saved for checkout.',
           style: Theme.of(context).textTheme.bodyMedium),
         if (cubit.state.storeId != null) ...[
           const SizedBox(height: 13),
@@ -195,7 +195,8 @@ class CartPage extends StatelessWidget {
 
   Future<void> _checkout(BuildContext context) async {
     final cubit = context.read<ShopCubit>();
-    var address = 'Almaty, apartment / street';
+    var address = '';
+    var pickupNote = '';
     var promo = '';
     var usePoints = false;
     var fulfillment = 'delivery';
@@ -289,12 +290,23 @@ class CartPage extends StatelessWidget {
                   ] else
                     const Text('Free pickup • Collect from selected demo branch.'),
                   TextFormField(
-                    initialValue: address,
-                    onChanged: (value) => address = value,
+                    key: ValueKey(fulfillment),
+                    initialValue: fulfillment == 'pickup' ? pickupNote : address,
+                    onChanged: (value) {
+                      if (fulfillment == 'pickup') {
+                        pickupNote = value;
+                      } else {
+                        address = value;
+                      }
+                    },
                     decoration: InputDecoration(
                       labelText: fulfillment == 'pickup'
                         ? 'Collection contact or note'
-                        : 'Home address (street, building, apartment)',
+                        : 'Delivery address',
+                      hintText: fulfillment == 'pickup'
+                        ? 'Name and contact details'
+                        : 'Almaty, street, building, apartment',
+                      hintMaxLines: 2,
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -316,13 +328,14 @@ class CartPage extends StatelessWidget {
               child: const Text('Cancel')),
             FilledButton(
               onPressed: () {
-                if (address.trim().length < 8) {
+                final destination = (fulfillment == 'pickup' ? pickupNote : address).trim();
+                if (destination.length < 8) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(content: Text('Enter a longer address or contact note')));
                   return;
                 }
                 Navigator.pop(dialogContext,
-                    (address.trim(), promo.trim(), usePoints,
+                    (destination, promo.trim(), usePoints,
                      fulfillment, district));
               },
               child: const Text('Place demo order'),

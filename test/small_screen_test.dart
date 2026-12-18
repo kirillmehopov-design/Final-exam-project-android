@@ -127,6 +127,12 @@ void main() {
         await tester.tap(checkout);
         await tester.pumpAndSettle();
         expect(find.text('Place demo order'), findsOneWidget);
+        final address = find.byKey(const ValueKey('delivery'));
+        final field = find.descendant(of: address, matching: find.byType(EditableText));
+        expect(tester.widget<EditableText>(field).controller.text, isEmpty);
+        await tester.enterText(address, 'Abay 12, apt 4');
+        await tester.pumpAndSettle();
+        expect(tester.widget<EditableText>(field).controller.text, 'Abay 12, apt 4');
       }
       await tester.pumpWidget(const SizedBox.shrink());
     });

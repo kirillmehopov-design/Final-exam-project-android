@@ -49,7 +49,7 @@ class FavoritesPage extends StatelessWidget {
               style: TextStyle(fontSize: width < 600 ? 32 : 42,
                 fontWeight: FontWeight.w900, letterSpacing: -1.5)),
             const SizedBox(height: 5),
-            Text('${saved.length} sneaker styles saved for later',
+            Text('${saved.length} ${saved.length == 1 ? 'style' : 'styles'} saved for later',
               style: Theme.of(context).textTheme.bodyMedium),
           ]),
         )),

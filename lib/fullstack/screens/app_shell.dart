@@ -10,6 +10,7 @@ class SneakerHubFullstackApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'SneakerHub | Almaty',
       themeMode: themeMode,
+      builder: (context, child) => LaunchIntro(child: child!),
       theme: SneakerDesign.theme(Brightness.light),
       darkTheme: SneakerDesign.theme(Brightness.dark),
       onGenerateRoute: (settings) {
@@ -348,7 +349,7 @@ class _DashboardState extends State<Dashboard> {
             color: SneakerDesign.lime,
             alignment: Alignment.center,
             child: Text(desktop
-              ? 'SNEAKERHUB  /  ALMATY          10 CONCEPT STORES          CLICK & COLLECT  •  DELIVERY ESTIMATES'
+              ? 'SNEAKERHUB  •  ALMATY          10 CONCEPT STORES          CLICK & COLLECT  •  DELIVERY ESTIMATES'
               : '10 ALMATY DEMO STORES  •  FIND YOUR SIZE',
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: SneakerDesign.ink,

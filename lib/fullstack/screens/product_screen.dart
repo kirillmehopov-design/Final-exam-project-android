@@ -132,7 +132,7 @@ class _ProductPageState extends State<ProductPage> {
 
     Widget purchase() => Column(
       crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SneakerDesign.eyebrow('${product['brand']} / ${product['category']}'),
+        SneakerDesign.eyebrow('${product['brand']} • ${product['category']}'),
         const SizedBox(height: 10),
         Text(product['name'] as String,
           style: TextStyle(fontSize: 35, height: 1.06,
@@ -151,10 +151,10 @@ class _ProductPageState extends State<ProductPage> {
         Text(product['description'] as String,
           style: Theme.of(context).textTheme.bodyLarge),
         const SizedBox(height: 23),
-        Wrap(alignment: WrapAlignment.spaceBetween, children: [
+        Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
           const Text('Select your EU size',
             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-          Text('39–45 • EU', style: Theme.of(context).textTheme.bodySmall),
+          Text('39–45', style: Theme.of(context).textTheme.bodySmall),
         ]),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -275,7 +275,7 @@ class _ProductPageState extends State<ProductPage> {
     ]);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('SNEAKERHUB. / PRODUCT',
+      appBar: AppBar(title: const Text('Product details',
         style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
         actions: [
           IconButton(

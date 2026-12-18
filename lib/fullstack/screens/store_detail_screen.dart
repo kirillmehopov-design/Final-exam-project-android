@@ -50,7 +50,7 @@ class _StoreDetailPageState extends State<StoreDetailPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SNEAKERHUB. / STORE',
+        title: const Text('Store details',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: -.4)),
         actions: [
           IconButton(
@@ -135,7 +135,7 @@ class _StoreDetailPageState extends State<StoreDetailPage> {
                               ),
                           ]),
                           const SizedBox(height: 28),
-                          SneakerDesign.eyebrow('Almaty / Curated spaces'),
+                          SneakerDesign.eyebrow('Almaty stores'),
                           const SizedBox(height: 7),
                           Text(store['name'] as String,
                             style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -157,7 +157,7 @@ class _StoreDetailPageState extends State<StoreDetailPage> {
                           const Text('DEMO STORE • Photos and opening hours are illustrative.',
                             style: TextStyle(fontSize: 11, color: Colors.grey)),
                           const Divider(height: 40),
-                          SneakerDesign.eyebrow('This branch / live demo stock'),
+                          SneakerDesign.eyebrow('Available at this store'),
                           const SizedBox(height: 5),
                           Text('Shop this store',
                             style: Theme.of(context).textTheme.titleLarge?.copyWith(

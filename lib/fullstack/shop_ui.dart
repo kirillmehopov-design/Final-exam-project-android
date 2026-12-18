@@ -12,6 +12,7 @@ import '../providers/theme_cubit.dart';
 import '../providers/notes_vault_provider.dart';
 import '../screens/notes_vault_screen.dart';
 
+part 'widgets/launch_intro.dart';
 part 'screens/app_shell.dart';
 part 'screens/catalog_screen.dart';
 part 'screens/stores_screen.dart';
