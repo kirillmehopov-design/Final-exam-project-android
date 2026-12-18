@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 
+import 'api_client.dart';
 import 'shop_cubit.dart';
 import '../providers/theme_cubit.dart';
 import '../providers/notes_vault_provider.dart';
@@ -14,6 +15,7 @@ import '../screens/notes_vault_screen.dart';
 
 part 'widgets/launch_intro.dart';
 part 'screens/app_shell.dart';
+part 'screens/email_code.dart';
 part 'screens/catalog_screen.dart';
 part 'screens/stores_screen.dart';
 part 'screens/transfer_requests_screen.dart';
@@ -126,5 +128,3 @@ String money(int cents) {
   return '$groups ₸';
 }
 int amount(Json p) => p['sale_price_cents'] as int;
-
-part 'screens/email_code.dart';
