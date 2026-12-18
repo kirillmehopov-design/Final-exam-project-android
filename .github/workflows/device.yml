@@ -1,0 +1,91 @@
+name: Android device verification
+on:
+  push:
+    branches: [qa/android-43e6d81]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: |
+          flutter create --platforms=android,web .
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:8000
+          pip install -r backend/requirements.txt
+          sudo setfacl -m u:$USER:rw /dev/kvm
+          mkdir shots
+          cat > check.py <<'PY'
+          import subprocess as sp, time, re, xml.etree.ElementTree as ET
+          def adb(*args):
+              return sp.check_output(['adb',*map(str,args)])
+          def shell(*args):
+              return adb('shell',*args).decode().strip()
+          def shot(name):
+              time.sleep(2)
+              open('shots/'+name+'.png','wb').write(adb('exec-out','screencap','-p'))
+          def locate(label):
+              for _ in range(6):
+                  shell('uiautomator','dump','/sdcard/check.xml')
+                  nodes=list(ET.fromstring(shell('cat','/sdcard/check.xml')).iter('node'))
+                  for n in nodes:
+                      if label in (n.get('content-desc','')+' '+n.get('text','')+' '+n.get('class','')):
+                          x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
+                          return (x+r)//2,(y+b)//2
+                  time.sleep(1)
+              print([n.get('content-desc') for n in nodes])
+              shot('error')
+              raise RuntimeError(label)
+          def tap(label):
+              shell('input','tap',*locate(label))
+              time.sleep(1)
+          pkg='com.example.lab10_from_lab9'
+          def start():
+              shell('am','start','-n',pkg+'/.MainActivity')
+              time.sleep(7)
+          start()
+          shot('login')
+          tap('Your password')
+          shell('input','text','DemoPass123!')
+          shell('input','keyevent','66')
+          time.sleep(5)
+          locate('Saved')
+          shot('catalog')
+          shell('am','force-stop',pkg)
+          start()
+          locate('Saved')
+          print('Session restored after force-stop')
+          shot('restart')
+          for label in ['Saved','Stores','Bag','Orders','Account']:
+              tap(label)
+              shot(label)
+          PY
+          cat > run.sh <<'SH'
+          set -eu
+          (cd backend && python -m uvicorn app:app --port 8000) &
+          adb shell wm density 320
+          adb shell wm size 640x1280
+          adb install build/app/outputs/flutter-apk/app-debug.apk
+          curl -fsS http://localhost:8000/health
+          python check.py
+          SH
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: bash run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screens
+          path: shots/
