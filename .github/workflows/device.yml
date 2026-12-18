@@ -52,12 +52,21 @@ jobs:
           pkg='com.example.lab10_from_lab9'
           def start():
               shell('am','start','-n',pkg+'/.MainActivity')
-              time.sleep(7)
+              time.sleep(10)
           start()
           shot('login')
-          tap('Your password')
+          fields=shell('uiautomator','dump','/sdcard/check.xml')
+          inputs=[n for n in ET.fromstring(shell('cat','/sdcard/check.xml')).iter('node') if 'EditText' in n.get('class','')]
+          if len(inputs)>=2:
+              x,y,r,b=map(int,re.findall(r'\d+',inputs[1].get('bounds')))
+              shell('input','tap',(x+r)//2,(y+b)//2)
+          else:
+              tap('Your password')
+          time.sleep(1)
           shell('input','text','DemoPass123!')
           shell('input','keyevent','66')
+          time.sleep(2)
+          shot('after-sign-in')
           time.sleep(5)
           locate('Saved')
           shot('catalog')
@@ -72,7 +81,9 @@ jobs:
           PY
           cat > run.sh <<'SH'
           set -eu
-          (cd backend && python -m uvicorn app:app --port 8000) &
+          (cd backend && python -m uvicorn app:app --port 8000) >api.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
           adb shell wm density 320
           adb shell wm size 640x1280
           adb install build/app/outputs/flutter-apk/app-debug.apk
@@ -83,7 +94,7 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          script: bash run.sh
+          script: timeout 200 bash run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
