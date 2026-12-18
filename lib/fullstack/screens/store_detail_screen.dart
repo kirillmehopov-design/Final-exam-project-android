@@ -111,7 +111,7 @@ class _StoreDetailPageState extends State<StoreDetailPage> {
                                 padding: const EdgeInsets.only(right: 7),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(6),
-                                  child: Image.network(photos[index],
+                                  child: shopImage(photos[index],
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, __, ___) => Container(
                                       color: Theme.of(context).colorScheme.surfaceContainer,

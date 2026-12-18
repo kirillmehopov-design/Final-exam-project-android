@@ -10,7 +10,12 @@ class SneakerHubFullstackApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'SneakerHub | Almaty',
       themeMode: themeMode,
-      builder: (context, child) => LaunchIntro(child: child!),
+      builder: (context, child) => LaunchIntro(
+        child: Column(children: [
+          const ConnectionBar(),
+          Expanded(child: child!),
+        ]),
+      ),
       theme: SneakerDesign.theme(Brightness.light),
       darkTheme: SneakerDesign.theme(Brightness.dark),
       onGenerateRoute: (settings) {
@@ -36,14 +41,16 @@ class SneakerHubFullstackApp extends StatelessWidget {
       },
       home: BlocConsumer<ShopCubit, ShopState>(
         listenWhen: (before, after) =>
-            before.notice != after.notice && after.notice != null,
+            before.notice != after.notice && after.notice != null &&
+            after.notice != after.catalogError,
         listener: (context, state) {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(
-              content: Text(state.notice!),
+              content: Text(state.notice!, style: state.error
+                  ? const TextStyle(color: Colors.white) : null),
               behavior: SnackBarBehavior.floating,
-              backgroundColor: state.error ? Colors.red.shade700 : null,
+              backgroundColor: state.error ? Colors.red.shade900 : null,
             ));
         },
         builder: (context, state) =>
@@ -220,7 +227,7 @@ class _LoginPageState extends State<LoginPage> {
         if (desktop)
           Expanded(child: ClipRRect(
             child: Stack(fit: StackFit.expand, children: [
-              Image.network(
+              shopImage(
                 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1600&q=85',
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) =>
@@ -412,6 +419,42 @@ class _DashboardState extends State<Dashboard> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class ConnectionBar extends StatelessWidget {
+  const ConnectionBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<ShopCubit>().state;
+    if (state.catalogError == null || state.user == null || state.products.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Material(
+      color: const Color(0xff942425),
+      child: SafeArea(bottom: false, child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(children: [
+          const Icon(Icons.wifi_off, size: 20, color: Colors.white),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Offline mode', style: TextStyle(
+            color: Colors.white, fontWeight: FontWeight.w600))),
+          if (state.catalogLoading)
+            const SizedBox(width: 48, height: 48, child: Padding(
+              padding: EdgeInsets.all(14),
+              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)))
+          else
+            TextButton(
+              key: const ValueKey('offline-retry'),
+              onPressed: state.busy ? null : context.read<ShopCubit>().retryCatalog,
+              child: const Text('Retry', style: TextStyle(
+                color: Colors.white, decoration: TextDecoration.underline,
+                decorationColor: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+        ]),
+      )),
     );
   }
 }

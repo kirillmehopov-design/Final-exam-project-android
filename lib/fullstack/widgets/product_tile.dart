@@ -74,7 +74,7 @@ class _ProductTileState extends State<ProductTile> {
                       duration: const Duration(milliseconds: 250),
                       curve: Curves.easeOut,
                       scale: _hovered ? 1.05 : 1,
-                      child: Image.network(
+                      child: shopImage(
                         p['image_url'] as String,
                         width: double.infinity,
                         height: double.infinity,

@@ -237,7 +237,7 @@ class _CatalogPageState extends State<CatalogPage> {
         height: small ? 545 : 510,
         child: Stack(children: [
           if (small)
-            Positioned.fill(child: Image.network(
+            Positioned.fill(child: shopImage(
               'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1400&q=85',
               fit: BoxFit.cover, alignment: Alignment.centerRight,
               errorBuilder: (_, __, ___) =>
@@ -262,7 +262,7 @@ class _CatalogPageState extends State<CatalogPage> {
                   padding: const EdgeInsets.fromLTRB(14, 16, 16, 16),
                   child: Stack(fit: StackFit.expand, children: [
                     ClipRRect(borderRadius: BorderRadius.circular(5),
-                      child: Image.network(
+                      child: shopImage(
                         'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1500&q=85',
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) =>
@@ -302,7 +302,7 @@ class _CatalogPageState extends State<CatalogPage> {
           borderRadius: BorderRadius.circular(5)),
         child: Stack(fit: StackFit.expand, children: [
           ClipRRect(borderRadius: BorderRadius.circular(5),
-            child: Image.network(item.$4, fit: BoxFit.cover,
+            child: shopImage(item.$4, fit: BoxFit.cover,
               errorBuilder: (_, __, ___) =>
                 const ColoredBox(color: Color(0xFF737B71)))),
           DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
@@ -481,21 +481,6 @@ class _CatalogPageState extends State<CatalogPage> {
           slivers: [
             if (state.catalogLoading) const SliverToBoxAdapter(
               child: LinearProgressIndicator()),
-            if (state.catalogError != null) SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(padding),
-                child: Card(child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(children: [
-                    const Icon(Icons.wifi_off_outlined),
-                    const SizedBox(width: 12),
-                    const Expanded(child: Text('Connection interrupted. Cached results may be shown.')),
-                    TextButton(
-                      onPressed: () => context.read<ShopCubit>().retryCatalog(),
-                      child: const Text('Retry')),
-                  ]),
-                )),
-              )),
             SliverToBoxAdapter(child: Padding(
               padding: EdgeInsets.fromLTRB(padding, 20, padding, 6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -116,7 +116,7 @@ class ShopCubit extends Cubit<ShopState> {
     emit(state.copyWith(
       busy: true,
       catalogLoading: loadingCatalog,
-      clearCatalogError: loadingCatalog,
+      clearCatalogError: loadingCatalog && state.user == null,
       clearNotice: true,
     ));
     try {
@@ -184,7 +184,7 @@ class ShopCubit extends Cubit<ShopState> {
     } catch (_) {
       throw const ApiException('Invalid catalog data. Try again.');
     }
-    emit(state.copyWith(products: products, clearCatalogError: true));
+    emit(state.copyWith(products: products, clearCatalogError: api.token == null));
     await localStore.saveCatalog(products);
     if (isClosed || api.token == null) return;
     final user = Map<String, dynamic>.from(await api.get('/me'));

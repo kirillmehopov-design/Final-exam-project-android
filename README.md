@@ -66,7 +66,7 @@ For Chrome use http://127.0.0.1:8000. Local demo accounts: customer@demo.test, a
 | backend/app.py | FastAPI routes and database access |
 | test/ and backend/tests/ | Automated tests |
 
-Main Flutter dependencies: flutter_bloc, provider, http, shared_preferences, flutter_secure_storage, flutter_map, latlong2 and url_launcher. See pubspec.yaml for versions.
+Main Flutter dependencies: flutter_bloc, provider, cached_network_image, http, shared_preferences, flutter_secure_storage, flutter_map, latlong2 and url_launcher. See pubspec.yaml for versions.
 
 ## API
 
@@ -81,7 +81,7 @@ Set DATABASE_URL on the API server to a PostgreSQL connection string with TLS. W
 1. Open the catalog, product details and cart. Add a product and show the updated badge.
 2. Search for a brand and swipe product images.
 3. Change the theme, add an item, force-stop and reopen the app. Check saved data.
-4. Disable network access, refresh the catalog, then reconnect and tap Retry.
+4. Scroll down in the catalog or open Bag. Disable network access and tap Refresh. With cached items, the red Offline mode bar stays above navigation. Reconnect and tap Retry. The bar disappears after success. On Android previously loaded photos use a disk cache that can be evicted by the OS. Unseen images still need a connection.
 5. Open the relevant source files in the IDE and explain Cubit, context.read/watch, JSON parsing and persistence.
 
 Bonus features: secure token storage, narxoz://store/product/1 deep link, search debounce, custom icon and splash.

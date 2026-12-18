@@ -156,7 +156,7 @@ class _StoresPageState extends State<StoresPage> {
                   ? Container(color: SneakerDesign.imageSurface,
                     height: height, child:
                       const Icon(Icons.storefront_outlined))
-                  : Image.network(photos.first as String,
+                  : shopImage(photos.first as String,
                     height: height, width: double.infinity,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) =>

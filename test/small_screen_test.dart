@@ -23,7 +23,7 @@ const product = {
   'image_url': 'https://example.test/shoe.jpg', 'total_units': 3,
 };
 
-Future<ShopCubit> openApp(WidgetTester tester, String role) async {
+Future<ShopCubit> openApp(WidgetTester tester, String role, {bool Function()? offline}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(320, 640);
   addTearDown(tester.view.resetPhysicalSize);
@@ -33,6 +33,9 @@ Future<ShopCubit> openApp(WidgetTester tester, String role) async {
   final vault = await NotesVaultProvider.load();
   final api = ApiClient(client: MockClient((request) async {
     final path = request.url.path;
+    if (path == '/products' && offline?.call() == true) {
+      throw http.ClientException('Offline');
+    }
     if (path == '/stores') return http.Response('{}', 503);
     final Object body = switch (path) {
       '/products' || '/stores/1/products' => [product],
@@ -72,6 +75,41 @@ Future<ShopCubit> openApp(WidgetTester tester, String role) async {
 }
 
 void main() {
+  testWidgets('Retry stays visible after scrolling and restores the bag', (tester) async {
+    var offline = false;
+    var requests = 0;
+    final shop = await openApp(tester, 'customer', offline: () {
+      requests++;
+      return offline;
+    });
+    shop.addToCart(1, 40, storeId: 1);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    offline = true;
+    await tester.tap(find.byTooltip('Refresh products and orders'));
+    await tester.pumpAndSettle();
+    final retry = find.byKey(const ValueKey('offline-retry'));
+    expect(retry.hitTestable(), findsOneWidget);
+    expect(shop.state.products, isNotEmpty);
+    shop.selectTab(3);
+    await tester.pumpAndSettle();
+    expect(find.byType(CartPage), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('Offline mode'), findsOneWidget);
+    final before = requests;
+    offline = false;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(requests, before + 1);
+    expect(retry, findsNothing);
+    expect(shop.state.catalogError, isNull);
+    expect(shop.state.cart.single.quantity, 1);
+    expect(shop.state.user, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final create in [false, true]) {
     testWidgets('Recovery screen at 320 x 640, create: $create', (tester) async {
       await openApp(tester, create ? 'customer' : 'guest');

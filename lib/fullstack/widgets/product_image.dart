@@ -1,6 +1,6 @@
 part of '../shop_ui.dart';
 
-Widget photo(String url, {double height = 170}) => Image.network(
+Widget photo(String url, {double height = 170}) => shopImage(
   url,
   height: height,
   width: double.infinity,
@@ -13,3 +13,20 @@ Widget photo(String url, {double height = 170}) => Image.network(
       size: 36, color: SneakerDesign.muted),
   ),
 );
+
+Widget shopImage(String url, {
+  double? height,
+  double? width,
+  BoxFit? fit,
+  Alignment alignment = Alignment.center,
+  required ImageErrorWidgetBuilder errorBuilder,
+}) => Builder(builder: (context) {
+  // Recreate failed image requests after a successful catalog refresh.
+  final products = context.select((ShopCubit shop) => shop.state.products);
+  return Image(
+    key: ObjectKey(products),
+    image: CachedNetworkImageProvider(url),
+    height: height, width: width, fit: fit, alignment: alignment,
+    errorBuilder: errorBuilder,
+  );
+});
