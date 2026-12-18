@@ -109,17 +109,8 @@ Android emulator captures from the previous UI revision. The current build uses 
 | ![Stock](docs/screens/stock.webp) | ![Inventory](docs/screens/stock-more.png) | ![Nike](docs/screens/nike.webp) | ![Bag](docs/screens/bag.webp) | ![Dark bag](docs/screens/dark.webp) |
 
 
-## Email verification and password reset
+## Password recovery
 
-The API uses Resend over HTTPS. Store RESEND_API_KEY and MAIL_FROM in Render only.
-Set SNEAKERHUB_EMAIL_CODES=true after verifying the sender and installing the
-updated client. Leave it unset for the original demo registration flow.
-With verification enabled, older clients can sign in but cannot create accounts.
-A verified domain is required for delivery to arbitrary recipients.
-For an existing restricted PostgreSQL deployment, create the email_codes table
-from backend/app.py with the database owner and grant the API role read/write access.
+Sign in and open Account → Recovery code → Create recovery code. Save the code in a password manager before signing out. Only a hash is stored. Creating a replacement invalidates the previous code.
 
-Use Forgot password after entering the account email. A code is single-use,
-expires after five minutes and allows five attempts. Resend is available after
-one minute. A password reset invalidates existing tokens.
-The CI PostgreSQL check mocks email delivery and never contacts real mailboxes.
+Use Forgot password? with your email, saved code and new password. A successful reset signs out all sessions and consumes the code. Create a fresh code after signing in. Without a saved code or an active session there is no self-service recovery.

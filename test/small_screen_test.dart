@@ -72,22 +72,20 @@ Future<ShopCubit> openApp(WidgetTester tester, String role) async {
 }
 
 void main() {
-  for (final reset in [false, true]) {
-    testWidgets('Email code screen at 320 x 640, reset: $reset', (tester) async {
-      await openApp(tester, 'guest');
+  for (final create in [false, true]) {
+    testWidgets('Recovery screen at 320 x 640, create: $create', (tester) async {
+      await openApp(tester, create ? 'customer' : 'guest');
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-      navigator.push(MaterialPageRoute<String>(builder: (_) => EmailCodePage(
-        email: 'buyer@example.test', reset: reset, secret: 'example123')));
+      navigator.push(MaterialPageRoute<String>(builder: (_) => RecoveryPage(create: create)));
       await tester.pumpAndSettle();
-      expect(find.text('Email code'), findsOneWidget);
-      expect(find.text('New password'), reset ? findsOneWidget : findsNothing);
-      final button = find.text(reset ? 'Save new password' : 'Verify and register');
-      await tester.ensureVisible(button);
-      await tester.tap(button);
-      await tester.pumpAndSettle();
-      expect(find.text('Enter all six digits.'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 60));
-      expect(find.text('Resend code'), findsOneWidget);
+      final button = find.text(create ? 'Create recovery code' : 'Save new password');
+      expect(button, findsOneWidget);
+      if (!create) {
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.text('Enter your email and recovery code.'), findsOneWidget);
+      }
       navigator.pop();
       await tester.pumpAndSettle();
     });

@@ -13,9 +13,7 @@ import json
 from pathlib import Path
 import secrets
 import sqlite3
-import time
 import re
-import httpx
 import psycopg
 from psycopg.rows import dict_row
 from contextlib import nullcontext
@@ -225,16 +223,14 @@ def init_db() -> None:
             conn.execute('SELECT id FROM users LIMIT 1')
             return
         conn.executescript('''
-CREATE TABLE IF NOT EXISTS email_codes (
-    email TEXT NOT NULL, purpose TEXT NOT NULL,
-    digest TEXT NOT NULL, sent_at BIGINT NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (email, purpose)
-);
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer',
             points INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS recovery_codes (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            digest TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS tokens (
             token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
@@ -400,18 +396,6 @@ CREATE TABLE IF NOT EXISTS email_codes (
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
-    test_email = os.getenv('SNEAKERHUB_TEST_EMAIL', '').strip().lower()
-    if test_email:
-        with db() as conn:
-            probe = conn.execute(
-                "DELETE FROM email_codes WHERE email=? AND purpose='delivery_probe' RETURNING sent_at",
-                (test_email,)).fetchone()
-        if probe and 0 <= time.time() - probe['sent_at'] < 900:
-            try:
-                request_code(CodeRequest(email=test_email, purpose='register'))
-                print('Mail probe accepted', flush=True)
-            except Exception:
-                print('Mail probe failed', flush=True)
     yield
 
 
@@ -810,130 +794,56 @@ def health():
     return {'status': 'ok', 'database': 'postgresql' if DATABASE_URL else 'sqlite'}
 
 
-class CodeRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=254)
-    purpose: Literal['register', 'reset']
-
-
-class VerifiedCredentials(Credentials):
-    code: str = Field(default='', max_length=6)
-
-
-def mail_enabled(email):
-    test_email = os.getenv('SNEAKERHUB_TEST_EMAIL', '').strip().lower()
-    return os.getenv('SNEAKERHUB_EMAIL_CODES') == 'true' or (bool(test_email) and email == test_email)
-
-
-def mail_key():
-    key = os.getenv('RESEND_API_KEY')
-    if not key or not os.getenv('MAIL_FROM'):
-        raise HTTPException(503, 'Email service is not configured')
-    return key
-
-
-def code_digest(email, purpose, code):
-    return hmac.new(mail_key().encode(), f'{purpose}:{email}:{code}'.encode(), sha256).hexdigest()
-
-
-def send_code(email, purpose, code):
-    title = 'Confirm your email' if purpose == 'register' else 'Reset your password'
-    html = f"""<div style="background:#141414;color:white;padding:32px;font-family:Arial">
-    <strong style="color:#d4f45b">SNEAKERHUB.</strong><h2>{title}</h2>
-    <p style="font-size:32px;letter-spacing:6px;color:#d4f45b">{code}</p>
-    <p>Valid for 5 minutes. Never share this code.</p>
-    <p>If you did not request this, ignore this email.</p></div>"""
-    try:
-        response = httpx.post('https://api.resend.com/emails',
-            headers={'Authorization': 'Bearer ' + mail_key()},
-            json={'from': os.environ['MAIL_FROM'], 'to': [email],
-                  'subject': 'SneakerHub | ' + title, 'html': html,
-                  'text': f'{title}: {code}. Valid for 5 minutes. Never share it.'},
-            timeout=8)
-        response.raise_for_status()
-    except httpx.HTTPError as error:
-        if isinstance(error, httpx.HTTPStatusError):
-            print('Mail provider HTTP status', error.response.status_code, flush=True)
-        raise HTTPException(503, 'Email delivery failed. Please try again later.')
+class RecoveryRequest(Credentials):
+    code: str = Field(min_length=1, max_length=80)
 
 
 @app.post('/auth/code')
-def request_code(request: CodeRequest):
-    email = request.email.strip().lower()
-    purpose = request.purpose
-    if not re.fullmatch(r'[^@\s,<>]+@[^@\s,<>]+\.[^@\s,<>]+', email):
-        raise HTTPException(422, 'Invalid email address')
-    if not mail_enabled(email):
-        if purpose == 'register':
-            return {'required': False}
-        raise HTTPException(503, 'Password reset is not available yet')
-    mail_key()
-    now = int(time.time())
+def registration_compatibility(request: dict):
+    # Older Android builds ask whether an email check is required.
+    if request.get('purpose') == 'register':
+        return {'required': False}
+    raise HTTPException(400, 'Update SneakerHub to reset your password with a recovery code.')
+
+
+@app.post('/auth/recovery-code')
+def issue_recovery_code(user: dict = Depends(require_user), authorization: str = Header()):
+    code = secrets.token_hex(16)
+    token = sha256(authorization.removeprefix('Bearer ').encode()).hexdigest()
     with db() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        conn.execute('DELETE FROM email_codes WHERE sent_at<=?', (now-3600,))
-        user = conn.execute('SELECT id FROM users WHERE email=?', (email,)).fetchone()
-        if user and purpose == 'register':
-            raise HTTPException(409, 'Email already registered')
-        old = conn.execute('SELECT sent_at FROM email_codes WHERE email=? AND purpose=?',
-                           (email, purpose)).fetchone()
-        if old and now - old['sent_at'] < 60:
-            raise HTTPException(429, 'Please wait one minute before requesting another code')
-        if conn.execute('SELECT COUNT(*) AS n FROM email_codes WHERE sent_at>?',
-                        (now-60,)).fetchone()['n'] >= 15:
-            raise HTTPException(429, 'Too many requests. Try again later.')
-        code = f'{secrets.randbelow(1000000):06d}'
-        digest = code_digest(email, purpose, code)
-        conn.execute('INSERT INTO email_codes(email,purpose,digest,sent_at) VALUES(?,?,?,?) '
-                     'ON CONFLICT(email,purpose) DO UPDATE SET digest=excluded.digest, '
-                     'sent_at=excluded.sent_at, attempts=0', (email,purpose,digest,now))
-    if user or purpose == 'register':
-        try:
-            send_code(email, purpose, code)
-        except HTTPException:
-            with db() as conn:
-                conn.execute('DELETE FROM email_codes WHERE email=? AND purpose=? AND digest=?',
-                             (email,purpose,digest))
-            raise
-    return {'required': True}
-
-
-def consume_code(conn, email, purpose, code):
-    row = conn.execute('SELECT * FROM email_codes WHERE email=? AND purpose=?',
-                       (email,purpose)).fetchone()
-    if not row or row['attempts'] >= 5 or int(time.time()) - row['sent_at'] >= 300:
-        raise HTTPException(400, 'Invalid or expired code. Request a new one.')
-    if not code or not hmac.compare_digest(row['digest'], code_digest(email,purpose,code)):
-        conn.execute('UPDATE email_codes SET attempts=attempts+1 WHERE email=? AND purpose=?',
-                     (email,purpose))
-        conn.commit()
-        raise HTTPException(400, 'Invalid or expired code')
-    conn.execute('DELETE FROM email_codes WHERE email=? AND purpose=?', (email,purpose))
+        if not conn.execute('SELECT 1 FROM tokens WHERE token_hash=? AND user_id=?',
+                            (token, user['id'])).fetchone():
+            raise HTTPException(401, 'Sign in again')
+        conn.execute('INSERT INTO recovery_codes(user_id,digest) VALUES(?,?) '
+                     'ON CONFLICT(user_id) DO UPDATE SET digest=excluded.digest',
+                     (user['id'], sha256(code.encode()).hexdigest()))
+    return {'code': '-'.join(code[i:i+8] for i in range(0,32,8))}
 
 
 @app.post('/auth/reset')
-def reset_password(credentials: VerifiedCredentials):
-    if not mail_enabled(credentials.email.strip().lower()):
-        raise HTTPException(503, 'Password reset is not available yet')
+def reset_password(credentials: RecoveryRequest):
     email = credentials.email.strip().lower()
+    code = credentials.code.strip().lower().replace('-', '').replace(' ', '')
     with db() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        consume_code(conn,email,'reset',credentials.code)
-        conn.execute('UPDATE users SET password_hash=? WHERE email=?',
-                     (password_hash(credentials.password),email))
-        conn.execute('DELETE FROM tokens WHERE user_id IN (SELECT id FROM users WHERE email=?)',
-                     (email,))
+        row = conn.execute('DELETE FROM recovery_codes WHERE digest=? AND '
+                           'user_id=(SELECT id FROM users WHERE email=?) RETURNING user_id',
+                           (sha256(code.encode()).hexdigest(), email)).fetchone()
+        if not row:
+            raise HTTPException(400, 'Invalid email or recovery code')
+        conn.execute('UPDATE users SET password_hash=? WHERE id=?',
+                     (password_hash(credentials.password), row['user_id']))
+        conn.execute('DELETE FROM tokens WHERE user_id=?', (row['user_id'],))
     return {'ok': True}
 
 
 @app.post('/auth/register', status_code=201)
-def register(credentials: VerifiedCredentials):
+def register(credentials: Credentials):
     email = credentials.email.strip().lower()
-    if '@' not in email or '.' not in email.split('@')[-1]:
+    if not re.fullmatch(r'[^@\s,<>]+@[^@\s,<>]+\.[^@\s,<>]+', email):
         raise HTTPException(422, 'Invalid email address')
     with db() as conn:
-        if mail_enabled(email):
-            conn.execute('BEGIN IMMEDIATE')
-            consume_code(conn, email, 'register', credentials.code)
         try:
             conn.execute('INSERT INTO users(email,password_hash,role) VALUES(?,?,?)',
                          (email, password_hash(credentials.password), 'customer'))

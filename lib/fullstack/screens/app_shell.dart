@@ -83,25 +83,19 @@ class _LoginPageState extends State<LoginPage> {
     final creating = register;
     setState(() => sending = true);
     try {
-      if (address.isEmpty) throw const ApiException('Enter your email address first.');
-      if (creating && (secret.length < 8 || secret.length > 128)) {
-        throw const ApiException('Use 8 to 128 characters for your password.');
-      }
-      String? code;
-      if (creating || reset) {
-        final requiredCode = await shop.requestCode(address, reset: reset);
-        if (!mounted) return;
-        if (requiredCode) {
-          code = await Navigator.push<String>(context, MaterialPageRoute(
-            builder: (_) => EmailCodePage(email: address, reset: reset, secret: reset ? '': secret)));
-          if (code == null || !mounted || creating) return;
-        }
-      }
       if (reset) {
+        final updated = await Navigator.push<String>(context, MaterialPageRoute(
+          builder: (_) => RecoveryPage(email: address)));
+        if (!mounted || updated == null) return;
+        email.text = updated;
         password.clear();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Password updated. Sign in again.')));
         return;
+      }
+      if (address.isEmpty) throw const ApiException('Enter your email address first.');
+      if (creating && (secret.length < 8 || secret.length > 128)) {
+        throw const ApiException('Use 8 to 128 characters for your password.');
       }
       await shop.login(address, secret, register: creating);
     } catch (e) {

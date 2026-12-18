@@ -15,7 +15,7 @@ import '../screens/notes_vault_screen.dart';
 
 part 'widgets/launch_intro.dart';
 part 'screens/app_shell.dart';
-part 'screens/email_code.dart';
+part 'screens/recovery.dart';
 part 'screens/catalog_screen.dart';
 part 'screens/stores_screen.dart';
 part 'screens/transfer_requests_screen.dart';

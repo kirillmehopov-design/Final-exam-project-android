@@ -148,18 +148,11 @@ class ShopCubit extends Cubit<ShopState> {
   void clearNotice() => emit(state.copyWith(clearNotice: true));
   void selectTab(int value) => emit(state.copyWith(tab: value));
 
-  Future<bool> requestCode(String email, {required bool reset}) async {
-    final result = await api.post('/auth/code', {
-      'email': email, 'purpose': reset ? 'reset' : 'register',
-    });
-    return result['required'] as bool;
-  }
-
-  Future<void> login(String email, String password, {bool register = false, String? code}) =>
+  Future<void> login(String email, String password, {bool register = false}) =>
       run(() async {
         final result = Map<String, dynamic>.from(await api.post(
             register ? '/auth/register' : '/auth/login',
-            {'email': email, 'password': password, if (code != null) 'code': code}));
+            {'email': email, 'password': password}));
         if (isClosed) return;
         await localStore.clearShoppingData();
         api.token = result['token'] as String;

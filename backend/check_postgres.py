@@ -30,42 +30,16 @@ with TestClient(app) as client:
     assert client.get('/products').json()[0]['sizes']['40'] == 6
     print('PostgreSQL restart and checkout passed')
 
-from unittest.mock import patch
-import app as backend
-
-os.environ.update(SNEAKERHUB_EMAIL_CODES='true', RESEND_API_KEY='mock-key', MAIL_FROM='demo@example.test')
-buyer = dict(email='new@example.test', password='Password123')
-request = dict(email=buyer['email'], purpose='register')
-with TestClient(app) as client, patch.object(backend, 'send_code') as mail:
-    assert client.post('/auth/register', json=buyer).status_code == 400
-    assert client.post('/auth/code', json=request).json()['required']
-    code = mail.call_args.args[2]
-    assert len(code) == 6 and code.isdigit()
-    assert client.post('/auth/code', json=request).status_code == 429
-    wrong = '000000' if code != '000000' else '111111'
-    assert client.post('/auth/register', json=dict(buyer,code=wrong)).status_code == 400
-    registered = client.post('/auth/register', json=dict(buyer,code=code))
-    assert registered.status_code == 201
-    assert client.post('/auth/register', json=dict(buyer,code=code)).status_code == 400
-    assert client.post('/auth/code', json=request).status_code == 409
-    session = {'Authorization': 'Bearer ' + registered.json()['token']}
-    request['purpose'] = 'reset'
-    assert client.post('/auth/code', json=request).is_success
-    reset = dict(buyer, code=mail.call_args.args[2], password='NewPassword123')
+with TestClient(app) as client:
+    assert client.post('/auth/recovery-code').status_code == 401
+    first = client.post('/auth/recovery-code', headers=headers).json()['code']
+    code = client.post('/auth/recovery-code', headers=headers).json()['code']
+    reset = dict(account, code=code, password='Changed123!')
+    assert client.post('/auth/reset', json=dict(reset, code=first)).status_code == 400
+    assert client.post('/auth/reset', json=dict(reset, email='other@example.test')).status_code == 400
     assert client.post('/auth/reset', json=reset).is_success
     assert client.post('/auth/reset', json=reset).status_code == 400
-    assert client.get('/me', headers=session).status_code == 401
-    assert client.post('/auth/login', json=buyer).status_code == 401
+    assert client.get('/me', headers=headers).status_code == 401
+    assert client.post('/auth/login', json=account).status_code == 401
     assert client.post('/auth/login', json=reset).is_success
-    request.update(email='expiry@example.test',purpose='register')
-    assert client.post('/auth/code', json=request).is_success
-    with backend.db() as conn:
-        conn.execute('UPDATE email_codes SET sent_at=sent_at-301')
-    assert client.post('/auth/register', json=dict(buyer,email=request['email'],code=mail.call_args.args[2])).status_code == 400
-    assert client.post('/auth/code', json=request).is_success
-    code = mail.call_args.args[2]
-    wrong = '000000' if code != '000000' else '111111'
-    for i in range(5):
-        assert client.post('/auth/register', json=dict(buyer,email=request['email'],code=wrong)).status_code == 400
-    assert client.post('/auth/register', json=dict(buyer,email=request['email'],code=code)).status_code == 400
-    print('Email verification, expiration, lockout and password reset passed')
+    print('Single-use recovery, rotation and session revocation passed')

@@ -81,6 +81,14 @@ class ProfilePage extends StatelessWidget {
               Card(
                 margin: EdgeInsets.zero,
                 child: Column(children: [
+                  ListTile(
+                    leading: const Icon(Icons.key_outlined),
+                    title: const Text('Recovery code'),
+                    subtitle: const Text('Save a backup code for password resets'),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => const RecoveryPage(create: true))),
+                  ),
+                  const Divider(height: 1),
                   SwitchListTile.adaptive(
                     secondary: const Icon(Icons.dark_mode_outlined),
                     title: const Text('Dark appearance'),

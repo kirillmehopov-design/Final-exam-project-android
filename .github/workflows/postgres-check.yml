@@ -1,7 +1,7 @@
 name: PostgreSQL integration
 on:
   push:
-    branches: [feature/email-verification, feature/postgres-static-splash, feature/final-defense-ready]
+    branches: [feature/postgres-static-splash, feature/final-defense-ready]
 permissions:
   contents: read
 jobs:
@@ -25,17 +25,3 @@ jobs:
       - run: python backend/check_postgres.py
         env:
           DATABASE_URL: postgresql://postgres:local_ci_only@localhost:5432/sneaker_test
-  mobile:
-    if: github.ref_name == 'feature/email-verification'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: |
-          flutter create --platforms=android,web .
-          flutter pub get
-          flutter analyze --no-fatal-infos
-          flutter test
