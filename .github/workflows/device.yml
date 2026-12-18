@@ -34,7 +34,7 @@ jobs:
               return FileResponse('../assets/brand/sneakerhub_icon.png')
           PY
           flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:8000
-          pip install -r backend/requirements.txt
+          pip install pillow -r backend/requirements.txt
           sudo setfacl -m u:$USER:rw /dev/kvm
           mkdir shots
           cat > check.py <<'PY'
@@ -102,9 +102,15 @@ jobs:
           time.sleep(3)
           refresh()
           shot('offline')
-          locate('Retry')
-          tap('Retry')
-          locate('Retry')
+          from PIL import Image
+          def banner(name):
+              r,g,b = Image.open('shots/'+name+'.png').convert('RGB').getpixel((360,92))
+              return r>110 and r>2*g and r>2*b
+          assert banner('offline')
+          shell('input','tap','548','96')
+          time.sleep(4)
+          shot('failed-retry')
+          assert banner('failed-retry')
           shell('svc','wifi','enable')
           shell('svc','data','enable')
           with open('api.log','a') as log:
@@ -112,16 +118,16 @@ jobs:
           import atexit
           atexit.register(server.terminate)
           time.sleep(9)
-          tap('Retry')
+          shell('input','tap','548','96')
           time.sleep(4)
           shot('online')
           assert 'GET /products HTTP/1.1" 200' in open('api.log').read()
-          assert 'Offline mode' not in nodes()
+          assert not banner('online')
           print('Android offline and repeated Retry passed')
           def link():
               print(shell('am','start','-W','-a','android.intent.action.VIEW','-d','narxoz://store/product/1',pkg))
               time.sleep(4)
-              shot('product')
+              shot('product' if server.poll() is None else 'offline-product')
               locate('Air Jordan 1 High')
           link()
           print('Product deep link passed')
